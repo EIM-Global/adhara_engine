@@ -488,6 +488,39 @@ Open `http://EXTERNAL_IP` in your browser (find the external IP with `gcloud com
 - **SSO:** See [Authentication Modes](#authentication-modes)
 - **Full GCP guide:** See [docs/GCP_DEPLOYMENT.md](docs/GCP_DEPLOYMENT.md) for IAP tunnels, service accounts, and advanced networking
 
+---
+
+### AWS (EC2) Setup
+
+An interactive wizard that creates an EC2 instance and everything around it, installs Docker, configures auth, and starts the engine:
+
+```bash
+aws sso login --profile my-profile        # or: aws configure
+AWS_PROFILE=my-profile bash scripts/deploy_aws.sh
+```
+
+**Prerequisites:** AWS CLI v2 (authenticated), `ssh`/`scp`, and a default VPC in the target region (`aws ec2 create-default-vpc` if you deleted it).
+
+The wizard asks for region, instance size (`t3.large` / `t3.xlarge` / `t3.2xlarge` / `m7i.xlarge`), key pair, auth mode, optional services, domain, and branch, then creates:
+
+| Resource | Details |
+|----------|---------|
+| Security group `<name>-sg` | 80 and 443 open to the world; 22 only from your detected public IP |
+| Key pair `<name>-key` | ed25519; private key saved to `~/.ssh/<name>-key.pem` (or bring your own) |
+| EC2 instance | Ubuntu 24.04 LTS, encrypted gp3 root volume, IMDSv2 required |
+| Elastic IP | Stable public IP that survives stop/start |
+| Route 53 A record | Only if you enter a domain and a matching public hosted zone exists |
+
+Every resource is tagged `adhara:deployment=<name>`. Re-running the wizard with the same name reuses what already exists, so it is safe to run again after a failed step.
+
+Tear it all down (double confirmation required):
+
+```bash
+bash scripts/destroy_aws.sh --name adhara-engine --region us-east-1
+```
+
+> **Repo access:** with the default SSH clone URL, the wizard generates a key on the instance and pauses until you add it as a read-only **Deploy key** on GitHub. Use an HTTPS URL for a public fork to skip this.
+
 ## Quickstart
 
 ```bash
@@ -989,6 +1022,7 @@ Once running, these services are available:
 | [Deploying Sites](docs/DEPLOYING_SITES.md) | End-to-end deployment workflows |
 | [Engine Integration](docs/ENGINE_INTEGRATION_GUIDE.md) | How to Dockerize apps for the engine |
 | [GCP Deployment](docs/GCP_DEPLOYMENT.md) | Cloud deployment to Google Cloud |
+| [AWS Deployment](#aws-ec2-setup) | `scripts/deploy_aws.sh` wizard for EC2 |
 | [Architecture](docs/ARCHITECTURE.md) | System design, data model, pipeline, RBAC |
 | [Security Hardening](scripts/adhara-secure.sh) | UFW, HTTPS, port lockdown script |
 
