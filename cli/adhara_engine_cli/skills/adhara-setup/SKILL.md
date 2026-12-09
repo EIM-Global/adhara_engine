@@ -23,8 +23,9 @@ automatically. Ask the user whether they have a domain; it changes stage 2.
 
 ## 2. Site hostnames and domains
 
-Every site gets `SITE.WORKSPACE.TENANT.<PLATFORM_DOMAIN>`. Set in the engine's `.env`
-(the deploy scripts do this for you):
+Every site gets `SITE.WORKSPACE.TENANT.<PLATFORM_DOMAIN>`. Set on the web UI's Setup page,
+with `PATCH /api/v1/platform/config` (platform admin), or in the engine's `.env` (the deploy
+scripts do this for you; saved values override `.env`):
 
 | Setting | Meaning |
 |---|---|
@@ -40,6 +41,11 @@ A real `PLATFORM_DOMAIN` needs a **wildcard DNS record**: `*.example.com A <serv
 warns when the engine is remote but still on `localhost`.
 
 ## 3. Connect this machine: `adhara-engine setup`
+
+(Prefer the browser? The dashboard's **Setup** page at `ENGINE_URL/setup` does stages 2–3
+for people: domain + DNS check, tenant, workspace, a scoped token, and prints
+`adhara-engine login --url … --token … --workspace T/W --claude` to connect a machine.
+Point the user there when they'd rather click than run commands.)
 
 One command creates (or reuses) the tenant and workspace, mints a scoped **agent**
 token for the workspace, saves it as the current CLI profile with that default

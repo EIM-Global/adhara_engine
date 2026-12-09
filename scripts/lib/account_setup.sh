@@ -43,6 +43,8 @@ offer_account_setup() {
   echo -e "  Creates a tenant, a workspace and a scoped AI token, saves a CLI profile,"
   echo -e "  installs the Claude Code skills and registers the MCP server on this machine."
   echo ""
+  echo -e "  ${DIM}(Or do it in the browser: sign in at ${url} and open Setup — ${url}/setup)${RESET}"
+  echo ""
   if ! ask_yn "Run 'adhara-engine setup' now?" "y"; then
     echo -e "  ${DIM}Later, run: ${hint}${RESET}"
     return 0

@@ -382,6 +382,84 @@ export interface PlatformConfig {
   platform_domain: string;
   engine_public_ip: string;
   registry_host: string;
+  sites_https: boolean;
+  site_hostname_pattern: string;
+  sources: Record<string, 'saved' | 'env'>;
+  running_sites: number;
+}
+
+export interface PlatformConfigUpdate {
+  platform_domain?: string;
+  engine_public_ip?: string;
+  registry_host?: string;
+  sites_https?: boolean;
+  reset?: string[];
+}
+
+export interface TokenPreset {
+  description: string;
+  permissions: string[];
+}
+
+export interface EngineInfo {
+  name: string;
+  version: string;
+  platform_domain: string;
+  site_hostname_pattern: string;
+  sites_https: boolean;
+  public_ip: string | null;
+  features: string[];
+  token_presets?: Record<string, TokenPreset>;
+}
+
+export interface WhoAmI {
+  sub: string;
+  email?: string;
+  name?: string;
+  auth: string;
+  token_id?: string;
+  token_name?: string;
+  scopes?: TokenScope[] | null;
+  memberships: { resource_type: string; resource_id: string | null; role: string }[];
+}
+
+export interface DnsCheck {
+  domain: string;
+  ok: boolean;
+  wildcard: boolean;
+  addresses: string[];
+  expected_ip: string | null;
+  message: string;
+}
+
+export interface AppFile {
+  path: string;
+  content: string;
+}
+
+export interface AppUpsertResponse {
+  site_id: string;
+  slug: string;
+  created: boolean;
+  pipeline_run_id: string | null;
+  hostname: string;
+  url: string | null;
+  host_port: number | null;
+}
+
+export interface RegistryCredential {
+  id: string;
+  registry: string;
+  username: string;
+  scope: 'workspace' | 'tenant';
+  workspace_id: string | null;
+  created_at?: string;
+}
+
+// Public: no token needed (used before login too).
+export async function getEngineInfo(): Promise<EngineInfo | null> {
+  const res = await fetch(`${BASE_URL}/engine/info`);
+  return res.ok ? res.json() : null;
 }
 
 // ── API ──────────────────────────────────────────────────────
@@ -393,14 +471,14 @@ export const api = {
   // Tenants
   listTenants: () => request<Tenant[]>('GET', '/tenants'),
   getTenant: (id: string) => request<Tenant>('GET', `/tenants/${id}`),
-  createTenant: (data: { name: string; owner_email: string; plan?: string }) =>
+  createTenant: (data: { name: string; owner_email: string; plan?: string; slug?: string }) =>
     request<Tenant>('POST', '/tenants', data),
   deleteTenant: (id: string) => request<void>('DELETE', `/tenants/${id}`),
 
   // Workspaces
   listWorkspaces: (tenantId: string) => request<Workspace[]>('GET', `/tenants/${tenantId}/workspaces`),
   getWorkspace: (id: string) => request<Workspace>('GET', `/workspaces/${id}`),
-  createWorkspace: (tenantId: string, data: { name: string; adhara_api_url?: string; adhara_api_key?: string }) =>
+  createWorkspace: (tenantId: string, data: { name: string; slug?: string; adhara_api_url?: string; adhara_api_key?: string }) =>
     request<Workspace>('POST', `/tenants/${tenantId}/workspaces`, data),
   deleteWorkspace: (id: string) => request<void>('DELETE', `/workspaces/${id}`),
 
@@ -517,7 +595,26 @@ export const api = {
   listBuildDrivers: () => request<DriverInfo[]>('GET', '/platform/build-drivers'),
   listScanDrivers: () => request<DriverInfo[]>('GET', '/platform/scan-drivers'),
   getPlatformConfig: () => request<PlatformConfig>('GET', '/platform/config'),
-  updatePlatformConfig: (data: Partial<PlatformConfig>) => request<PlatformConfig>('PATCH', '/platform/config', data),
+  updatePlatformConfig: (data: PlatformConfigUpdate) => request<PlatformConfig>('PATCH', '/platform/config', data),
+  dnsCheck: (domain?: string) =>
+    request<DnsCheck>('GET', `/platform/dns-check${domain ? `?domain=${encodeURIComponent(domain)}` : ''}`),
+  applyRouting: () => request<{ restarting: number }>('POST', '/platform/apply-routing'),
+
+  // Engine / identity
+  whoami: () => request<WhoAmI>('GET', '/me'),
+
+  // Apps (create-or-update from files and deploy)
+  upsertApp: (workspaceId: string, slug: string, data: {
+    files: AppFile[]; runtime?: string; start_command?: string; container_port?: number; name?: string;
+  }) => request<AppUpsertResponse>('PUT', `/workspaces/${workspaceId}/apps/${slug}`, data),
+
+  // Registry logins (for pulling private images)
+  listRegistryCredentials: (workspaceId: string) =>
+    request<RegistryCredential[]>('GET', `/workspaces/${workspaceId}/registry-credentials`),
+  setRegistryCredential: (workspaceId: string, data: { registry: string; username: string; password: string; verify?: boolean }) =>
+    request<RegistryCredential>('PUT', `/workspaces/${workspaceId}/registry-credentials`, data),
+  deleteRegistryCredential: (workspaceId: string, registry: string) =>
+    request<void>('DELETE', `/workspaces/${workspaceId}/registry-credentials/${encodeURIComponent(registry)}`),
 
   // Ports
   listPorts: () => request<unknown[]>('GET', '/ports'),

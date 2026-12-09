@@ -87,6 +87,22 @@ export default function Dashboard() {
     <div className="p-6 lg:p-8">
       <h1 className="text-heading text-2xl mb-6">Dashboard</h1>
 
+      {tenants && tenants.length === 0 && (
+        <Link
+          to="/setup"
+          className="card p-5 mb-6 flex items-center gap-4 border-blue-500/40 hover:border-blue-500"
+        >
+          <Rocket className="w-8 h-8 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+          <div>
+            <div className="text-heading text-lg">Finish setting up this engine</div>
+            <div className="text-sm text-muted">
+              Choose where sites are served, create your organization and workspace, and connect Claude or the CLI.
+              Takes about two minutes.
+            </div>
+          </div>
+        </Link>
+      )}
+
       {/* ---- Stat cards ---- */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
         <StatCard icon={Activity} label="Status" value={health?.status ?? '...'} color="green" />

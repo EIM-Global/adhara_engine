@@ -103,5 +103,7 @@ async def delete_tenant(
     tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
+    from app.services.container_manager import remove_containers_for
+    await remove_containers_for(db, tenant_id=tenant.id)  # else they keep running
     db.delete(tenant)
     db.commit()

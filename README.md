@@ -586,8 +586,18 @@ container, and run one-off programs in a sandboxed container.
 ### One-command account setup
 
 After the engine is installed (`make init`, `scripts/deploy_aws.sh`,
-`scripts/deploy_gcp.sh` or `scripts/deploy_ubuntu.sh`), connect the machine you'll
-work from:
+`scripts/deploy_gcp.sh` or `scripts/deploy_ubuntu.sh`), finish setup either in the
+browser or from a terminal.
+
+**In the browser:** sign in to the dashboard with the admin token the install printed
+and open **Setup** (`/setup`; a new engine's dashboard links to it). It walks through:
+where sites are served (localhost, `IP.sslip.io` or your own domain, with the DNS record
+to create, a live DNS check, HTTPS, and restarting running sites on the new address) →
+tenant → workspace → a scoped access token with copy-paste instructions for Claude Code,
+other MCP clients, CI and REST → an optional private registry login → a test deploy.
+Domain settings saved here are stored in the database and override `.env`.
+
+**From a terminal** (also connects the machine you run it on):
 
 ```bash
 make setup                         # engine on this machine
@@ -629,8 +639,9 @@ Every site is served at `SITE.WORKSPACE.TENANT.<PLATFORM_DOMAIN>`:
 | Server, no domain | `<IP>.sslip.io` (the deploy scripts set this) | none — [sslip.io](https://sslip.io) maps it to the IP |
 | Server with a domain | `example.com` | wildcard `*.example.com A <IP>` |
 
-Set `SITES_HTTPS=true` (with `ACME_EMAIL`) for Let's Encrypt certificates on site
-hostnames, and `ENGINE_PUBLIC_IP` so custom-domain instructions show the right IP. A
+Set these on the Setup page, or in `.env`: `SITES_HTTPS=true` (with `ACME_EMAIL`) for
+Let's Encrypt certificates on site hostnames, and `ENGINE_PUBLIC_IP` so custom-domain
+instructions show the right IP. Values saved in the UI take precedence over `.env`. A
 site can also have its own domains: `adhara-engine domain add T/W/S app.example.com`
 (or MCP `add_domain`) routes it immediately and prints the DNS records to create;
 `domain verify` checks them. `GET /api/v1/engine/info` shows the live settings.

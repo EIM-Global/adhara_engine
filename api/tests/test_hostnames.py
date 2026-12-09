@@ -8,6 +8,9 @@ from app.core.config import settings
 
 @pytest.fixture
 def domain(monkeypatch):
+    saved: dict = {}
+    monkeypatch.setattr(hostnames, "overrides", lambda: saved)
+
     def set_(value, https=False):
         monkeypatch.setattr(settings, "platform_domain", value)
         monkeypatch.setattr(settings, "sites_https", https)
@@ -35,3 +38,13 @@ def test_custom_domain_https_and_normalization(domain):
 def test_empty_falls_back_to_localhost(domain):
     domain("")
     assert hostnames.platform_domain() == "localhost"
+
+
+def test_saved_settings_override_env(monkeypatch):
+    monkeypatch.setattr(settings, "platform_domain", "localhost")
+    monkeypatch.setattr(settings, "sites_https", False)
+    monkeypatch.setattr(hostnames, "overrides",
+                        lambda: {"platform_domain": "apps.example.com", "sites_https": "true"})
+    assert hostnames.site_url("a", "b", "c") == "https://a.b.c.apps.example.com"
+    assert hostnames.source("platform_domain") == "saved"
+    assert hostnames.source("engine_public_ip") == "env"

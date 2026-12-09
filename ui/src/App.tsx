@@ -16,6 +16,7 @@ import Registry from './pages/Registry'
 import RegistryDetail from './pages/RegistryDetail'
 import APITokens from './pages/APITokens'
 import Settings from './pages/Settings'
+import Setup from './pages/Setup'
 import LandingPage from './pages/LandingPage'
 import Login from './pages/Login'
 
@@ -63,6 +64,7 @@ export default function App() {
           <Route path="/ports" element={<Ports />} />
           <Route path="/tokens" element={<APITokens />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/setup" element={<Setup />} />
         </Route>
       </Routes>
     </AuthProvider>

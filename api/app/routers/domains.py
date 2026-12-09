@@ -26,7 +26,6 @@ from sqlalchemy.orm import Session
 from app.core.auth import require_auth
 from app.core.authorize import authorize
 from app.core import hostnames
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.permissions import Permission
 from app.models.site import Site
@@ -99,7 +98,7 @@ def _build_dns_records(domain: str, platform_subdomain: str, site_id: uuid.UUID)
     """
     is_apex = _is_apex_domain(domain)
     records: list[DNSRecord] = []
-    ip = settings.engine_public_ip or "<engine public IP>"
+    ip = hostnames.public_ip() or "<engine public IP>"
     # A CNAME to the platform hostname only helps if that name resolves publicly.
     if hostnames.platform_domain() == "localhost":
         records.append(DNSRecord(
@@ -160,8 +159,8 @@ def _check_domain_verified(domain: str) -> bool:
         return False
     if not result:
         return False
-    if settings.engine_public_ip:
-        return settings.engine_public_ip in {r[4][0] for r in result}
+    if hostnames.public_ip():
+        return hostnames.public_ip() in {r[4][0] for r in result}
     return True
 
 

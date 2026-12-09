@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { siteUrlFor, useEngineInfo } from '../hooks/useEngineInfo';
 import type { SiteSummary } from '../api/client';
 import { ExternalLink, Layers } from 'lucide-react';
 import clsx from 'clsx';
@@ -34,11 +35,9 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function siteUrl(site: SiteSummary): string {
-  return `http://${site.slug}.${site.workspace_slug}.${site.tenant_slug}.localhost`;
-}
-
 export default function Sites() {
+  const { data: engineInfo } = useEngineInfo();
+  const siteUrl = (site: SiteSummary) => siteUrlFor(site, engineInfo);
   const { data: sites, isLoading } = useQuery({
     queryKey: ['all-sites'],
     queryFn: api.listAllSites,

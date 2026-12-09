@@ -4,9 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from 'react-oidc-context';
 import { useTheme } from './ThemeProvider';
 import { OIDC_ENABLED, useTokenAuth } from '../auth/AuthProvider';
-import { LayoutDashboard, Building2, Globe, Server, Activity, Boxes, ExternalLink, ChevronRight, Layers, LogOut, User, Key, Settings, Sun, Moon, Package } from 'lucide-react';
+import { LayoutDashboard, Building2, Globe, Server, Activity, Boxes, ExternalLink, ChevronRight, Layers, LogOut, User, Key, Settings, Sun, Moon, Package, Rocket } from 'lucide-react';
 import clsx from 'clsx';
 import { api } from '../api/client';
+import { siteUrlFor, useEngineInfo } from '../hooks/useEngineInfo';
 import type { SiteSummary } from '../api/client';
 
 const NAV = [
@@ -18,6 +19,7 @@ const NAV = [
   { to: '/ports', label: 'Ports', icon: Globe },
   { to: '/tokens', label: 'API Tokens', icon: Key },
   { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/setup', label: 'Setup', icon: Rocket },
 ];
 
 function SiteStatusDot({ status }: { status: string }) {
@@ -38,12 +40,10 @@ function SiteStatusDot({ status }: { status: string }) {
   );
 }
 
-function siteUrl(site: SiteSummary): string {
-  return `http://${site.slug}.${site.workspace_slug}.${site.tenant_slug}.localhost`;
-}
-
 function TenantGroup({ tenantSlug, sites }: { tenantSlug: string; sites: SiteSummary[] }) {
   const [open, setOpen] = useState(false);
+  const { data: info } = useEngineInfo();
+  const siteUrl = (site: SiteSummary) => siteUrlFor(site, info);
   const runningCount = sites.filter(s => s.status === 'running').length;
 
   return (

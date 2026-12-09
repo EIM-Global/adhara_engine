@@ -160,6 +160,27 @@ async def stop_site(db: Session, site_id: str) -> None:
     db.commit()
 
 
+async def remove_site_container(db: Session, site: Site) -> None:
+    """Stop and remove a site's container (used when the site is deleted)."""
+    workspace = db.query(Workspace).filter(Workspace.id == site.workspace_id).first()
+    tenant = db.query(Tenant).filter(Tenant.id == site.tenant_id).first()
+    if not workspace or not tenant:
+        return
+    target = _get_target(site.deploy_target)
+    await target.remove(_container_name(tenant.slug, workspace.slug, site.slug))
+
+
+async def remove_containers_for(db: Session, *, workspace_id=None, tenant_id=None) -> None:
+    """Remove the containers of every site in a workspace or tenant (before deleting it)."""
+    q = db.query(Site)
+    q = q.filter(Site.workspace_id == workspace_id) if workspace_id else q.filter(Site.tenant_id == tenant_id)
+    for site in q.all():
+        try:
+            await remove_site_container(db, site)
+        except Exception as e:
+            logger.warning("Could not remove the container of site %s: %s", site.id, e)
+
+
 async def restart_site(db: Session, site_id: str) -> None:
     """Restart a site by redeploying (picks up latest env vars).
 

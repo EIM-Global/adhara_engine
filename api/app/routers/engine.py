@@ -20,8 +20,31 @@ router = APIRouter(tags=["engine"])
 
 FEATURES = [
     "source_upload", "apps", "rollback", "exec", "jobs", "registry_credentials",
-    "custom_domains", "resolve", "scoped_tokens",
+    "custom_domains", "resolve", "scoped_tokens", "platform_settings", "setup_ui",
 ]
+
+# Permission sets for scoped tokens (same as the CLI's `token create --preset`).
+TOKEN_PRESETS = {
+    "viewer": {
+        "description": "Read-only: list sites, status and logs",
+        "permissions": ["workspace:view", "site:view", "site:logs"],
+    },
+    "deployer": {
+        "description": "Create, deploy, restart, roll back sites and set env vars",
+        "permissions": ["workspace:view", "site:view", "site:logs", "site:create", "site:update",
+                        "site:deploy", "site:restart", "site:stop", "site:rollback", "site:env"],
+    },
+    "runner": {
+        "description": "Run one-off programs (jobs) only",
+        "permissions": ["workspace:view", "workspace:run_jobs"],
+    },
+    "agent": {
+        "description": "For AI tools: deployer + exec into containers + run programs",
+        "permissions": ["workspace:view", "workspace:run_jobs", "site:view", "site:logs",
+                        "site:create", "site:update", "site:deploy", "site:restart", "site:stop",
+                        "site:rollback", "site:env", "site:exec"],
+    },
+}
 
 
 @router.get("/api/v1/engine/info")
@@ -33,10 +56,11 @@ async def engine_info():
         "platform_domain": domain,
         "site_hostname_pattern": f"{{site}}.{{workspace}}.{{tenant}}.{domain}",
         "sites_https": hostnames.https_enabled(),
-        "public_ip": settings.engine_public_ip or None,
+        "public_ip": hostnames.public_ip() or None,
         "features": FEATURES,
+        "token_presets": TOKEN_PRESETS,
         "custom_domain_dns": (
-            f"A record -> {settings.engine_public_ip}" if settings.engine_public_ip
+            f"A record -> {hostnames.public_ip()}" if hostnames.public_ip()
             else "A record -> the engine server's public IP"
         ),
     }

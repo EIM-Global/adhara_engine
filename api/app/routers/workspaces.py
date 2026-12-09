@@ -128,5 +128,7 @@ async def delete_workspace(
     workspace = db.query(Workspace).filter(Workspace.id == workspace_id).first()
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace not found")
+    from app.services.container_manager import remove_containers_for
+    await remove_containers_for(db, workspace_id=workspace.id)  # else they keep running
     db.delete(workspace)
     db.commit()

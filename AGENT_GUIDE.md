@@ -275,10 +275,22 @@ registry login → Claude skills + `claude mcp add` → smoke-test deploy. Re-ru
 exists. Profiles live in `~/.config/adhara-engine/config.json` (mode 0600):
 `adhara-engine profile list|use|remove`, `-P NAME` per command, env `ADHARA_ENGINE_PROFILE`.
 
+The web UI has the same flow at `/setup`. Engine-wide hostname settings (saved in the
+database, overriding `.env`; platform admin only):
+
+```
+GET   /api/v1/platform/config      → {platform_domain, engine_public_ip, sites_https, registry_host,
+                                       site_hostname_pattern, sources: {key: "saved"|"env"}, running_sites}
+PATCH /api/v1/platform/config      {"platform_domain": "apps.example.com", "engine_public_ip": "203.0.113.7",
+                                    "sites_https": true}   or {"reset": ["platform_domain"]}
+GET   /api/v1/platform/dns-check?domain=apps.example.com   → does *.domain resolve to this engine?
+POST  /api/v1/platform/apply-routing   → restart running sites so they use the current settings
+```
+
 ### Engine info and identity
 
 - `GET /api/v1/engine/info` (no auth) → `{name, version, platform_domain,
-  site_hostname_pattern, sites_https, public_ip, features, custom_domain_dns}`.
+  site_hostname_pattern, sites_https, public_ip, features, token_presets, custom_domain_dns}`.
 - `GET /api/v1/me` → `{sub, email, name, auth, token_id, token_name, scopes, memberships}` —
   works for scoped tokens, so an agent can see what it may touch.
 

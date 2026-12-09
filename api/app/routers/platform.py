@@ -5,25 +5,35 @@ Endpoints:
   GET  /api/v1/platform/build-drivers   — list available build drivers
   GET  /api/v1/platform/scan-drivers    — list available scan drivers
   GET  /api/v1/platform/config          — get platform configuration
-  PATCH /api/v1/platform/config         — update platform configuration
+  PATCH /api/v1/platform/config         — update platform configuration (saved)
+  GET  /api/v1/platform/dns-check       — does *.domain resolve to this engine?
+  POST /api/v1/platform/apply-routing   — restart running sites with current settings
 """
 
 import asyncio
+import ipaddress
+import logging
 import os
+import re
+import secrets
+import socket
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core import hostnames
 from app.core.auth import require_auth
 from app.core.authorize import authorize
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.permissions import Permission
+from app.models.platform_setting import PlatformSetting
+from app.models.site import Site
 from app.services.build_drivers import DRIVERS as BUILD_DRIVERS, DEFAULT_DRIVER
 from app.services.scan_drivers import SCANNERS, DEFAULT_SCANNER
 
 router = APIRouter(tags=["platform"])
+logger = logging.getLogger(__name__)
 
 
 # ── Driver metadata ─────────────────────────────────────────────
@@ -206,18 +216,31 @@ async def list_scan_drivers(user: dict = Depends(require_auth)):
 
 
 # ── Platform Config ──────────────────────────────────────────────────
+#
+# Saved in the platform_settings table (overriding .env), so a change made in
+# the web UI's setup page reaches the worker too and survives restarts.
+
+_DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*"
+                        r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 
 
 class PlatformConfig(BaseModel):
     platform_domain: str
     engine_public_ip: str
     registry_host: str
+    sites_https: bool
+    site_hostname_pattern: str
+    # where each value comes from: "saved" (UI/API) or "env" (.env file)
+    sources: dict[str, str] = {}
+    running_sites: int = 0
 
 
 class PlatformConfigUpdate(BaseModel):
     platform_domain: str | None = None
     engine_public_ip: str | None = None
     registry_host: str | None = None
+    sites_https: bool | None = None
+    reset: list[str] | None = Field(None, description="Settings to drop back to their .env value")
 
 
 def _resolve_registry_host() -> str:
@@ -227,23 +250,51 @@ def _resolve_registry_host() -> str:
     (HTTPS mode) or return empty string so the UI derives it from the
     browser's current hostname.
     """
-    if settings.registry_host:
-        return settings.registry_host
+    if hostnames.registry_host():
+        return hostnames.registry_host()
     adhara_domain = os.environ.get("ADHARA_DOMAIN", "")
     if adhara_domain:
         return f"registry.{adhara_domain}"
     return ""
 
 
+def _config(db: Session) -> PlatformConfig:
+    domain = hostnames.platform_domain()
+    return PlatformConfig(
+        platform_domain=domain,
+        engine_public_ip=hostnames.public_ip(),
+        registry_host=_resolve_registry_host(),
+        sites_https=hostnames.https_enabled(),
+        site_hostname_pattern=f"{{site}}.{{workspace}}.{{tenant}}.{domain}",
+        sources={k: hostnames.source(k) for k in hostnames.KEYS},
+        running_sites=db.query(Site).filter(Site.status == "running").count(),
+    )
+
+
+def _clean(key: str, value) -> str:
+    if key == "sites_https":
+        return "true" if value else "false"
+    value = str(value).strip().lower().strip(".")
+    if key == "platform_domain":
+        if not value:
+            value = "localhost"
+        if value != "localhost" and not _DOMAIN_RE.match(value):
+            raise HTTPException(status_code=422, detail=f"'{value}' is not a valid domain")
+    elif key == "engine_public_ip" and value:
+        try:
+            ipaddress.ip_address(value)
+        except ValueError:
+            raise HTTPException(status_code=422, detail=f"'{value}' is not an IP address")
+    elif key == "registry_host" and value and not re.fullmatch(r"[a-z0-9.-]+(:\d+)?", value):
+        raise HTTPException(status_code=422, detail=f"'{value}' is not a valid registry host")
+    return value
+
+
 @router.get("/api/v1/platform/config", response_model=PlatformConfig)
 async def get_platform_config(user: dict = Depends(require_auth), db: Session = Depends(get_db)):
     """Get current platform configuration."""
     await authorize(user, Permission.PLATFORM_DASHBOARD, "platform", None, db)
-    return PlatformConfig(
-        platform_domain=settings.platform_domain,
-        engine_public_ip=settings.engine_public_ip,
-        registry_host=_resolve_registry_host(),
-    )
+    return _config(db)
 
 
 @router.patch("/api/v1/platform/config", response_model=PlatformConfig)
@@ -252,22 +303,104 @@ async def update_platform_config(
     user: dict = Depends(require_auth),
     db: Session = Depends(get_db),
 ):
-    """Update platform configuration.
+    """Update platform configuration (saved; overrides .env).
 
-    Changes take effect immediately for new domain operations.
-    Note: these are in-memory changes. To persist across restarts,
-    update the .env file or environment variables.
+    New deploys and restarts use the new values; already-running sites keep
+    their old hostnames until restarted (POST /platform/apply-routing).
     """
     await authorize(user, Permission.PLATFORM_SETTINGS, "platform", None, db)
-    if data.platform_domain is not None:
-        settings.platform_domain = data.platform_domain
-    if data.engine_public_ip is not None:
-        settings.engine_public_ip = data.engine_public_ip
-    if data.registry_host is not None:
-        settings.registry_host = data.registry_host
+    who = user.get("email") or user.get("sub")
+    for key in data.reset or []:
+        if key not in hostnames.KEYS:
+            raise HTTPException(status_code=422, detail=f"Unknown setting '{key}'")
+        db.query(PlatformSetting).filter(PlatformSetting.key == key).delete()
+    for key in hostnames.KEYS:
+        value = getattr(data, key)
+        if value is None:
+            continue
+        row = db.get(PlatformSetting, key) or PlatformSetting(key=key)
+        row.value = _clean(key, value)
+        row.updated_by = who
+        db.add(row)
+    db.commit()
+    hostnames.invalidate()
+    return _config(db)
 
-    return PlatformConfig(
-        platform_domain=settings.platform_domain,
-        engine_public_ip=settings.engine_public_ip,
-        registry_host=_resolve_registry_host(),
-    )
+
+# ── DNS check ───────────────────────────────────────────────────────
+
+
+def _resolve(name: str) -> list[str]:
+    try:
+        return sorted({r[4][0] for r in socket.getaddrinfo(name, None)})
+    except (socket.gaierror, UnicodeError):
+        return []
+
+
+@router.get("/api/v1/platform/dns-check")
+async def dns_check(
+    domain: str | None = None,
+    user: dict = Depends(require_auth),
+    db: Session = Depends(get_db),
+):
+    """Check that site hostnames under a platform domain resolve to this engine.
+
+    Resolves a random name under the domain (proves the wildcard record) and
+    compares with the engine's public IP. Defaults to the current domain.
+    """
+    await authorize(user, Permission.PLATFORM_DASHBOARD, "platform", None, db)
+    domain = _clean("platform_domain", domain or hostnames.platform_domain())
+    if domain == "localhost":
+        return {"domain": domain, "ok": True, "wildcard": True, "addresses": ["127.0.0.1"],
+                "expected_ip": None,
+                "message": "localhost: *.localhost resolves on this machine only."}
+    probe = f"adhara-dns-check-{secrets.token_hex(4)}.{domain}"
+    loop = asyncio.get_running_loop()
+    addrs = await loop.run_in_executor(None, _resolve, probe)
+    expected = hostnames.public_ip() or None
+    magic = domain.endswith((".sslip.io", ".nip.io"))
+    if not addrs and magic:
+        ok, msg = False, (f"{domain} needs no DNS record (sslip.io maps it to the IP), but this "
+                          "server couldn't resolve it — check its outbound DNS.")
+    elif not addrs:
+        ok, msg = False, (f"*.{domain} does not resolve. Create a wildcard DNS record: "
+                          f"*.{domain}  A  {expected or '<engine public IP>'}")
+    elif expected and expected not in addrs:
+        ok, msg = False, (f"*.{domain} resolves to {', '.join(addrs)}, not this engine "
+                          f"({expected}). Point the wildcard record at {expected}.")
+    else:
+        ok, msg = True, f"*.{domain} resolves to {', '.join(addrs)}."
+    return {"domain": domain, "ok": ok, "wildcard": bool(addrs), "addresses": addrs,
+            "expected_ip": expected, "message": msg}
+
+
+# ── Re-apply routing ───────────────────────────────────────────────
+
+
+async def _restart_running(site_ids: list[str]) -> None:
+    from app.core.database import SessionLocal
+    from app.services import container_manager
+
+    for sid in site_ids:
+        db = SessionLocal()
+        try:
+            await container_manager.restart_site(db, sid)
+        except Exception as e:
+            logger.warning("apply-routing: restarting %s failed: %s", sid, e)
+        finally:
+            db.close()
+
+
+@router.post("/api/v1/platform/apply-routing", status_code=202)
+async def apply_routing(user: dict = Depends(require_auth), db: Session = Depends(get_db)):
+    """Restart every running site from its current image so it picks up the
+    current platform domain / HTTPS settings. Runs in the background."""
+    await authorize(user, Permission.PLATFORM_SETTINGS, "platform", None, db)
+    ids = [str(s.id) for s in db.query(Site).filter(Site.status == "running").all()]
+    task = asyncio.create_task(_restart_running(ids))
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+    return {"restarting": len(ids)}
+
+
+_background: set[asyncio.Task] = set()

@@ -52,6 +52,7 @@ import {
 } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { useRegistryHost } from '../hooks/useRegistryHost';
+import { siteUrlFor, useEngineInfo } from '../hooks/useEngineInfo';
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -110,6 +111,7 @@ export default function SiteDetail() {
   const { siteId } = useParams<{ siteId: string }>();
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const { data: engineInfo } = useEngineInfo();
 
   const { data: site } = useQuery({
     queryKey: ['site', siteId],
@@ -142,7 +144,7 @@ export default function SiteDetail() {
           : site?.status ?? 'stopped';
 
   const siteUrl = site?.host_port
-    ? `http://${site.slug}.${workspace?.slug ?? '...'}.${tenant?.slug ?? '...'}.localhost`
+    ? siteUrlFor({ slug: site.slug, workspace_slug: workspace?.slug ?? '...', tenant_slug: tenant?.slug ?? '...' }, engineInfo)
     : null;
 
   const deployMut = useMutation({

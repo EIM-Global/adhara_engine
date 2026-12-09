@@ -102,8 +102,17 @@ def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
     def login(
         url: str = typer.Option(None, "--url", help="Engine API URL (default: current)"),
         token: str = typer.Option(None, "--token", help="API token (prompted if omitted)"),
+        workspace: Optional[str] = typer.Option(
+            None, "--workspace", "-w", help="Default workspace (tenant/workspace) for this profile"),
+        profile_name: Optional[str] = typer.Option(
+            None, "--profile-name", help="Save as this profile and make it current (default: active profile)"),
+        claude: bool = typer.Option(
+            False, "--claude", help="Also install the Claude Code skills and register the MCP server"),
     ):
-        """Save the engine URL and token to ~/.config/adhara-engine/config.json."""
+        """Save the engine URL and token to ~/.config/adhara-engine/config.json.
+
+        The web UI's setup page prints a ready-made `login --url ... --workspace ... --claude`.
+        """
         def _run():
             base = url or get_client().base_url
             tok = token or typer.prompt("API token (empty for none)", default="",
@@ -118,8 +127,13 @@ def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
                 except EngineAPIError as e:
                     if e.status_code == 401:
                         print_error(f"Token rejected by {base}: {e.detail}")
-            path = config.save(base, tok or None)
-            print_success(f"Engine {base} {who}; saved to {path}")
+            name = profile_name or config.active_profile_name()
+            path = config.save_profile(name, base, tok or None, workspace=workspace,
+                                       make_current=bool(profile_name))
+            extra = f", default workspace {workspace}" if workspace else ""
+            print_success(f"Engine {base} {who}; saved to {path} (profile '{name}'{extra})")
+            if claude:
+                print_claude_result(claude_integration.install(None, True, name))
         handle(_run)
 
     # ── site push / rollback / exec / source ─────────────────────────────

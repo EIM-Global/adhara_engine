@@ -215,6 +215,13 @@ async def delete_site(
     site = db.query(Site).filter(Site.id == site_id).first()
     if not site:
         raise HTTPException(status_code=404, detail="Site not found")
+    # Remove the container too, or it keeps running (and serving) after the
+    # site is gone.
+    try:
+        from app.services.container_manager import remove_site_container
+        await remove_site_container(db, site)
+    except Exception as e:
+        logger.warning("Deleting site %s: could not remove its container: %s", site_id, e)
     db.delete(site)
     db.commit()
 
