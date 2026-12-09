@@ -37,6 +37,8 @@ Typical flows:
 - Rebuild from git, or re-pull an image's tag: deploy_site. Undo a bad release: rollback_site
   (list_releases shows the versions; preview_only=True shows what would change). Deploys are
   health-checked: a new version that doesn't come up is swapped back out automatically.
+- Old releases are cleaned up by a retention policy (get_cleanup_policy / set_cleanup_policy;
+  pin_release keeps one forever). A cleaned-up release can't be rolled back to.
 - Custom domains: add_domain returns DNS records for the user to create; verify_domain
   checks them. Each site also has a platform hostname (see below).
 - Debug: get_site (status, current deployment), get_logs, get_pipeline, exec_in_site.
@@ -353,13 +355,69 @@ def build_server(base_url: str | None = None, token: str | None = None,
             return wait_summary(res["pipeline_run_id"], min(timeout_seconds, 1800), path_of(site, s))
         return res
 
-    @tool(read_only=True, title="List releases")
+    @tool(read=True, title="List releases")
     def list_releases(site: str, limit: int = 15) -> list:
         """A site's versions, newest first: status (live / rolled_back / failed), what
         made each one (build, restart, rollback), when, its image, which env var names
         changed, and whether it can be rolled back to. Values of env vars are never shown."""
         s = agent_ops.site_ref(client, site)
         return client.list_releases(s["id"], limit=limit)
+
+    @tool(read=True, title="Release cleanup plan")
+    def get_cleanup_policy(site: str | None = None) -> dict:
+        """The release cleanup (retention) policy and, for a site, which releases it keeps
+        and why (live, pinned, last N, daily/weekly/monthly, last N days) and which the
+        next cleanup removes. Without `site`: the platform-wide default policy.
+        Cleaned-up releases can no longer be rolled back to."""
+        if site:
+            s = agent_ops.site_ref(client, site)
+            return client.get_site_retention(s["id"])
+        return client.get_platform_retention()
+
+    @tool(idempotent=True, title="Set release cleanup policy")
+    def set_cleanup_policy(
+        site: str | None = None,
+        keep_last: int | None = None,
+        keep_within_days: int | None = None,
+        keep_daily: int | None = None,
+        keep_weekly: int | None = None,
+        keep_monthly: int | None = None,
+        max_age_days: int | None = None,
+        enabled: bool | None = None,
+        inherit: bool = False,
+    ) -> dict:
+        """Change how many old releases (and their images) are kept. With `site`, sets that
+        site's overrides (inherit=True drops them and follows the platform policy); without,
+        changes the platform default (needs platform admin). Only the values given change.
+        keep_last must be at least 1; 0 turns any other rule off. Returns the resulting plan — show the
+        user what will be cleaned up, as that cannot be undone."""
+        values = {k: v for k, v in {
+            "keep_last": keep_last, "keep_within_days": keep_within_days, "keep_daily": keep_daily,
+            "keep_weekly": keep_weekly, "keep_monthly": keep_monthly, "max_age_days": max_age_days,
+            "enabled": enabled,
+        }.items() if v is not None}
+        if site:
+            s = agent_ops.site_ref(client, site)
+            return client.set_site_retention(s["id"], None if inherit else values, replace=False)
+        return client.set_platform_retention(values)
+
+    @tool(destructive=True, title="Clean up old releases")
+    def cleanup_releases(site: str | None = None, dry_run: bool = True) -> dict:
+        """Apply the cleanup policy now: delete images and uploaded sources of releases it
+        doesn't keep. Defaults to dry_run=True (report only); confirm with the user before
+        dry_run=False. Without `site`: every site (platform admin). Cleanup also runs hourly
+        and after each deploy."""
+        if site:
+            s = agent_ops.site_ref(client, site)
+            return client.run_site_retention(s["id"], dry_run=dry_run)
+        return client.run_platform_retention(dry_run=dry_run)
+
+    @tool(idempotent=True, title="Pin release")
+    def pin_release(site: str, version: int, pinned: bool = True) -> dict:
+        """Pin a release so cleanup never removes it — e.g. a known-good version to keep as
+        a rollback point. pinned=False unpins."""
+        s = agent_ops.site_ref(client, site)
+        return client.pin_release(s["id"], version, pinned=pinned)
 
     @tool(destructive=True, title="Roll back")
     def rollback_site(site: str, version: int | None = None, restore_env: bool = True,

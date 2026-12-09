@@ -24,7 +24,7 @@ from app.models.pipeline import PipelineRun, PipelineStage
 from app.models.site import Site
 from app.models.tenant import Tenant
 from app.models.workspace import Workspace
-from app.services import registry_auth, releases, source_uploads
+from app.services import registry_auth, releases, retention, source_uploads
 from app.services.build_drivers import get_build_driver
 from app.services.build_drivers.base import BuildRequest
 from app.services.scan_drivers import get_scan_driver
@@ -171,6 +171,15 @@ async def run_pipeline(ctx: dict, pipeline_run_id: str) -> dict:
             f"Pipeline {run.id} succeeded for site {site.slug} "
             f"-> deployment {deploy_result.id}"
         )
+
+        # Apply the site's release retention policy now that a new release is live.
+        try:
+            report = await asyncio.to_thread(retention.apply_site, db, site)
+            if report["cleaned"]:
+                logger.info("Retention: cleaned %d old release(s) of %s", len(report["cleaned"]), site.slug)
+        except Exception:
+            db.rollback()
+            logger.exception("Retention cleanup after deploy failed for %s", site.slug)
 
         return {
             "status": "succeeded",

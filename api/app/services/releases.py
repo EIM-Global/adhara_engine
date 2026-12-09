@@ -108,12 +108,15 @@ def pick_target(
         target = query.filter(Deployment.version == version).first()
     else:
         current = db.get(Deployment, site.current_deployment_id) if site.current_deployment_id else None
-        prev = query.filter(Deployment.status.in_(("live", "rolled_back")))
+        prev = query.filter(Deployment.status.in_(("live", "rolled_back")), Deployment.pruned_at.is_(None))
         if current:
             prev = prev.filter(Deployment.version < current.version, Deployment.image_tag != current.image_tag)
         target = prev.order_by(Deployment.version.desc()).first()
     if target is None:
         raise LookupError("No earlier release with a built image to roll back to")
+    if target.pruned_at is not None:
+        raise ValueError(f"v{target.version} was cleaned up by the release retention policy and can no "
+                         "longer be rolled back to; pin releases you want to keep")
     if target.status == "failed":
         raise ValueError(f"v{target.version} never ran successfully; pick a release that did")
     if target.id == site.current_deployment_id:

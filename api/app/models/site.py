@@ -82,6 +82,9 @@ class Site(Base):
     # ── Environment variables ────────────────────────────────
     runtime_env: Mapped[dict | None] = mapped_column(JSONB, default=dict)
     build_env: Mapped[dict | None] = mapped_column(JSONB, default=dict)
+    # Release cleanup overrides for this site (keys of services/retention.DEFAULTS);
+    # null = use the platform policy.
+    retention_policy: Mapped[dict | None] = mapped_column(JSONB)
 
     # ── Health check ─────────────────────────────────────────
     health_check_path: Mapped[str] = mapped_column(

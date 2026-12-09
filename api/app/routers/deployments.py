@@ -41,7 +41,7 @@ from app.schemas.pipeline import (
     PipelineRunResponse,
     PipelineRunSummary,
 )
-from app.services import container_manager, pipeline_queue, releases
+from app.services import container_manager, pipeline_queue, releases, retention
 
 router = APIRouter(tags=["deployments"])
 logger = logging.getLogger(__name__)
@@ -419,6 +419,11 @@ async def list_releases(
     except Exception:
         client = None
     current = db.get(Deployment, site.current_deployment_id) if site.current_deployment_id else None
+    _, decisions = retention.site_plan(db, site)
+    retention_by_id = {
+        dec.release.id: {"keep": dec.keep, "reasons": dec.reasons, "will_clean": dec.to_clean}
+        for dec in decisions
+    }
     out = []
     for i, d in enumerate(rows[:limit]):
         older = rows[i + 1] if i + 1 < len(rows) else None
@@ -452,8 +457,11 @@ async def list_releases(
             "deployed_by": d.deployed_by,
             "created_at": d.created_at.isoformat() if d.created_at else None,
             "deployed_at": d.deployed_at.isoformat() if d.deployed_at else None,
-            "can_rollback": (not is_live and d.status in ("live", "rolled_back")
+            "can_rollback": (not is_live and d.status in ("live", "rolled_back") and d.pruned_at is None
                              and bool(d.image_tag) and availability != "missing"),
+            "pinned": bool(d.pinned),
+            "pruned_at": d.pruned_at.isoformat() if d.pruned_at else None,
+            "retention": retention_by_id.get(d.id),
             "error": (d.deploy_logs or "").split("\n", 1)[0][:500] if d.status == "failed" else None,
         })
     return out

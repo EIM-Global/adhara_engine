@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -47,5 +47,11 @@ class Deployment(Base):
     config_snapshot: Mapped[dict | None] = mapped_column(JSONB)
     # For a rollback: the version it restored.
     restored_from_version: Mapped[int | None] = mapped_column(Integer)
+    # Pinned releases are never cleaned up by the retention policy.
+    pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False,
+                                         server_default=text("false"))
+    # When the retention policy removed this release's image (and source); it
+    # can no longer be rolled back to.
+    pruned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     site = relationship("Site", back_populates="deployments")

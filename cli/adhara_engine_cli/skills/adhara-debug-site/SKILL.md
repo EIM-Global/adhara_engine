@@ -41,6 +41,7 @@ and tell the user before restarting, rolling back or redeploying production.
 | Unhealthy, logs look fine | wrong port or health path | listen on `$PORT`; set `container_port` / `health_check_path` |
 | Crash on start: missing variable | env not set | `set_env` then it restarts |
 | Started failing after a deploy or env change | regression | `list_releases` shows what changed; `rollback_site`, then fix |
+| Disk full on the engine host | old release images | `get_cleanup_policy`, then `cleanup_releases` (dry run first) or a tighter `set_cleanup_policy` |
 | Deploy failed "health check", site still up | new version didn't start; old one restored | read the error / `get_logs`; fix port, health path or crash |
 | Works after restart, fails later | memory/resource leak | check logs; report |
 | Build fails on dependencies | missing/incompatible package | fix requirements/package.json |

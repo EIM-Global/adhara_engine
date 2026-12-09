@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     # check path before switching over; if it doesn't, the previous container
     # is put back automatically. 0 = only check the container stays running.
     deploy_health_timeout: int = 60
+    # Engine registry API, used by release cleanup to delete old images.
+    # Credentials only if the registry has htpasswd auth on.
+    registry_api_url: str = "http://registry:5000"
+    registry_username: str = ""
+    registry_password: str = ""
 
     # Public IP of the engine server (shown in A record DNS instructions)
     # Set this to the actual public IP once deployed

@@ -216,6 +216,9 @@ The response (and `GET`) is `{"runtime_env": {...}, "build_env": {...}}`.
 | `GET` | `/sites/{site_id}/releases` | Release history: what each version changed, which can be rolled back to |
 | `GET` | `/sites/{site_id}/rollback/preview` | What a rollback would change, without doing it |
 | `POST` | `/sites/{site_id}/rollback` | Put an earlier release back (see below) |
+| `GET`/`PUT` | `/sites/{site_id}/retention` | Release cleanup policy for the site and what it keeps (see below) |
+| `POST` | `/sites/{site_id}/retention/run` | Clean up old releases now (`{"dry_run": true}` to preview) |
+| `POST` | `/sites/{site_id}/releases/{version}/pin` | Pin (`{"pinned": true}`) or unpin a release |
 | `POST` | `/sites/{site_id}/exec` | Run a command in the live container (see below) |
 | `GET` | `/sites/{site_id}/status` | Container status |
 | `GET` | `/sites/{site_id}/logs?tail=100` | Container logs |
@@ -405,6 +408,39 @@ release, so it can be undone the same way.
 The health monitor restarts a site after 3 failed checks, rolls it back to the previous
 release after 5 and alerts after 10.
 
+### Release cleanup (retention)
+
+Each release keeps its image so it can be rolled back to. A retention policy decides how
+many stay; the rest are **cleaned up** hourly and after each successful deploy: their
+image is deleted from the engine (and from the engine's own registry, followed by
+registry garbage collection when no pipeline is running), their uploaded source is
+deleted if nothing else uses it, and the release gets `pruned_at` — its history row,
+logs and config stay, but it can no longer be rolled back to.
+
+| Setting | Default | Keeps |
+|---|---|---|
+| `enabled` | `true` | — (`false` keeps everything) |
+| `keep_last` | 10 | the newest N releases (at least 1) |
+| `keep_within_days` | 0 | every release from the last N days (0 = off) |
+| `keep_daily` | 7 | the newest release of each of the last N days that had one |
+| `keep_weekly` | 4 | ... of each of the last N ISO weeks that had one |
+| `keep_monthly` | 3 | ... of each of the last N months that had one |
+| `max_age_days` | 0 | caps the date rules: older releases are only kept by `keep_last` or a pin (0 = no cap) |
+
+A release is kept if any rule keeps it. The live release, pinned releases and releases
+still deploying are always kept; failed releases never are. Days are UTC. An image
+shared with a kept release (restarts reuse the image) is not deleted.
+
+- `GET/PUT /platform/retention` — the platform default (`{"policy": {...}, "replace": false}`;
+  `PUT` needs `platform:settings`). `POST /platform/retention/run` cleans up every site.
+- `GET /sites/{id}/retention` — the effective policy, where each value comes from
+  (`site` / `platform` / `default`), and every release's `keep`, `reasons` and
+  `will_clean`. `PUT` with `{"override": {"keep_last": 5}}` sets site overrides
+  (`{"override": null}` = follow the platform). Needs `site:update`.
+- `GET /sites/{id}/releases` also returns `pinned`, `pruned_at` and `retention` per release.
+- Registry cleanup uses `REGISTRY_API_URL` (default `http://registry:5000`) and
+  `REGISTRY_USERNAME` / `REGISTRY_PASSWORD` when the registry requires a login.
+
 ### Exec
 
 `POST /sites/{site_id}/exec` with `{"command": ["ls", "-la"] | "sh string", "timeout": 30,
@@ -452,7 +488,8 @@ MCP tools: `engine_overview`, `list_sites`, `get_site`, `get_logs`, `get_pipelin
 `read_source`, `get_env` (values masked unless `reveal`), `get_job`, `list_jobs`,
 `list_registry_logins`, `deploy_app` (files or image), `push_source`, `set_registry_login`,
 `remove_registry_login`, `create_site`, `deploy_site`, `list_releases`, `rollback_site`
-(`preview_only`, `restore_env`), `restart_site`,
+(`preview_only`, `restore_env`), `get_cleanup_policy`, `set_cleanup_policy`, `cleanup_releases`,
+`pin_release`, `restart_site`,
 `stop_site`, `set_env`, `exec_in_site`, `run_program`, `cancel_job`, `list_domains`,
 `add_domain`, `verify_domain`, `remove_domain`. Tools that take `workspace` default to the
 profile's default workspace.
@@ -469,6 +506,11 @@ adhara-engine site push acme/tools/hello ./hello          # new version from a d
 adhara-engine site source acme/tools/hello -o ./hello     # download current source
 adhara-engine site releases acme/tools/hello              # versions, what changed, rollback targets
 adhara-engine site rollback acme/tools/hello [--version 3] [--keep-env] [-y]   # shows changes, asks
+adhara-engine site retention acme/tools/hello [--set keep_last=5] [--inherit]   # cleanup policy + plan
+adhara-engine site cleanup acme/tools/hello [--dry-run]      # clean up old releases now
+adhara-engine site pin acme/tools/hello 12 [--unpin]           # never clean up v12
+adhara-engine retention policy [--set keep_daily=14] [--reset]   # platform default
+adhara-engine retention run [--dry-run]                       # all sites
 adhara-engine site exec acme/tools/hello -- ls -la /app   # exits with the command's code
 adhara-engine run acme/tools -d ./script -r python -- python main.py
 adhara-engine run acme/tools -i alpine:3.20 --no-network -- sh -c 'echo hi'

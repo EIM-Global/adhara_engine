@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type { DriverInfo } from '../api/client';
+import PlatformRetentionCard from '../components/PlatformRetentionCard';
 import {
   Settings2, Hammer, Shield, Star, ChevronDown, ChevronRight,
   CheckCircle2, XCircle, AlertTriangle, Terminal, Copy, Check,
@@ -27,6 +28,8 @@ export default function Settings() {
           Available drivers and platform configuration
         </p>
       </div>
+
+      <PlatformRetentionCard />
 
       {/* ---- Build Drivers ---- */}
       <div className="card p-5 mb-8">

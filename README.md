@@ -686,6 +686,13 @@ the previous release keeps serving. The site page's **Releases** tab (or `site r
 image, port, health path and, optionally, its env vars — without rebuilding, after
 showing exactly what will change.
 
+**Release cleanup.** Old release images are removed by a retention policy so disk use
+stays bounded: keep the last N releases, everything from the last N days, one per
+day / week / month going back, with an optional maximum age. Set it for the whole
+platform (Settings → Release cleanup, `adhara-engine retention policy`) or per site
+(Releases tab, `site retention`); pin a release to keep it forever. It runs hourly and
+after each deploy, and every view shows what will be cleaned up before it happens.
+
 API details (source uploads, `/apps/{slug}`, rollback, exec, jobs, `/resolve`, token
 scopes) are in [AGENT_GUIDE.md](AGENT_GUIDE.md#ai-native-workflows).
 

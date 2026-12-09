@@ -378,7 +378,12 @@ def store(
 
 
 def _prune(db: Session, site_id: uuid.UUID) -> None:
-    """Keep only the newest KEEP_UPLOADS_PER_SITE uploads for a site."""
+    """Drop a site's uploads beyond the newest KEEP_UPLOADS_PER_SITE that no
+    release still needs. Uploads behind releases that can be rolled back to
+    stay until the retention policy cleans those releases up."""
+    from app.models.deployment import Deployment
+    from app.models.site import Site
+
     old = (
         db.query(SourceUpload.id)
         .filter(SourceUpload.site_id == site_id)
@@ -386,10 +391,18 @@ def _prune(db: Session, site_id: uuid.UUID) -> None:
         .offset(KEEP_UPLOADS_PER_SITE)
         .all()
     )
-    if old:
-        db.query(SourceUpload).filter(SourceUpload.id.in_([r.id for r in old])).delete(
-            synchronize_session=False
-        )
+    if not old:
+        return
+    in_use = {
+        parse_ref(r.source_ref)
+        for r in db.query(Deployment.source_ref).filter(
+            Deployment.site_id == site_id, Deployment.pruned_at.is_(None)).all()
+    }
+    site = db.get(Site, site_id)
+    in_use.add(parse_ref(site.source_url) if site else None)
+    drop = [r.id for r in old if r.id not in in_use]
+    if drop:
+        db.query(SourceUpload).filter(SourceUpload.id.in_(drop)).delete(synchronize_session=False)
 
 
 def parse_ref(ref: str | None) -> uuid.UUID | None:

@@ -199,6 +199,77 @@ def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
             )
         handle(_run)
 
+    @site_app.command("retention")
+    def site_retention(
+        path: str = typer.Argument(..., help="tenant/workspace/site or site UUID"),
+        set_: Optional[list[str]] = typer.Option(None, "--set", help="Override a policy value, e.g. --set keep_last=5 (repeatable)"),
+        inherit: bool = typer.Option(False, "--inherit", help="Drop this site's overrides and use the platform policy"),
+    ):
+        """Show (or change) a site's release cleanup policy and which releases it keeps."""
+        def _run():
+            c = get_client()
+            site = agent_ops.site_ref(c, path)
+            if inherit:
+                res = c.set_site_retention(site["id"], None)
+            elif set_:
+                res = c.set_site_retention(site["id"], _parse_policy(set_), replace=False)
+            else:
+                res = c.get_site_retention(site["id"])
+            if is_json_mode():
+                print_json(res)
+                return
+            _print_policy(res, "site")
+            rows = []
+            for r in res["releases"]:
+                verdict = "clean next run" if r["will_clean"] else ("keep" if r["keep"] else "")
+                rows.append({"v": f"v{r['version']}", "verdict": verdict,
+                             "why": ", ".join(r["reasons"]), "image": r.get("image") or ""})
+            print_table([("v", "Version"), ("verdict", "Decision"), ("why", "Why"), ("image", "Image")],
+                        rows, title=f"Releases — {path}")
+            sm = res["summary"]
+            err_console.print(f"{sm['kept']} kept, {sm['to_clean']} to clean up, "
+                              f"{sm['cleaned']} already cleaned up, {sm['pinned']} pinned")
+        handle(_run)
+
+    @site_app.command("cleanup")
+    def site_cleanup(
+        path: str = typer.Argument(..., help="tenant/workspace/site or site UUID"),
+        dry_run: bool = typer.Option(False, "--dry-run", help="Only show what would be cleaned up"),
+        yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask for confirmation"),
+    ):
+        """Clean up old releases now per the site's policy (deletes their images)."""
+        def _run():
+            c = get_client()
+            site = agent_ops.site_ref(c, path)
+            if not dry_run and not yes and sys.stdin.isatty() and not is_json_mode():
+                preview = c.run_site_retention(site["id"], dry_run=True)
+                if not preview["cleaned"]:
+                    err_console.print("Nothing to clean up.")
+                    return
+                _print_report(preview)
+                if not typer.confirm("Clean these up? They can no longer be rolled back to.", default=False):
+                    raise typer.Exit(1)
+            res = c.run_site_retention(site["id"], dry_run=dry_run)
+            if is_json_mode():
+                print_json(res)
+            else:
+                _print_report(res)
+        handle(_run)
+
+    @site_app.command("pin")
+    def site_pin(
+        path: str = typer.Argument(..., help="tenant/workspace/site or site UUID"),
+        version: int = typer.Argument(..., help="Release version to pin"),
+        unpin: bool = typer.Option(False, "--unpin", help="Remove the pin"),
+    ):
+        """Pin a release so cleanup never removes it (it can always be rolled back to)."""
+        def _run():
+            c = get_client()
+            site = agent_ops.site_ref(c, path)
+            res = c.pin_release(site["id"], version, pinned=not unpin)
+            print_success(f"v{res['version']} {'pinned' if res['pinned'] else 'unpinned'}")
+        handle(_run)
+
     @site_app.command("rollback")
     def site_rollback(
         path: str = typer.Argument(..., help="tenant/workspace/site or site UUID"),
@@ -507,6 +578,58 @@ def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
         raise typer.Exit(code if isinstance(code, int) and code != 0
                          else (0 if job["status"] == "succeeded" else 1))
 
+    retention_app = typer.Typer(help="Platform-wide release cleanup policy (old release images).")
+    app.add_typer(retention_app, name="retention")
+
+    @retention_app.command("policy")
+    def retention_policy(
+        set_: Optional[list[str]] = typer.Option(None, "--set", help="Change a value, e.g. --set keep_last=15 (repeatable)"),
+        reset: bool = typer.Option(False, "--reset", help="Go back to the built-in defaults"),
+    ):
+        """Show or change the platform's default cleanup policy (sites can override it)."""
+        def _run():
+            c = get_client()
+            if reset:
+                res = c.set_platform_retention({}, replace=True)
+            elif set_:
+                res = c.set_platform_retention(_parse_policy(set_))
+            else:
+                res = c.get_platform_retention()
+            if is_json_mode():
+                print_json(res)
+            else:
+                _print_policy(res, "platform")
+        handle(_run)
+
+    @retention_app.command("run")
+    def retention_run(
+        dry_run: bool = typer.Option(False, "--dry-run", help="Only show what would be cleaned up"),
+        yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask for confirmation"),
+    ):
+        """Clean up old releases on every site now."""
+        def _run():
+            c = get_client()
+            if not dry_run and not yes and sys.stdin.isatty() and not is_json_mode():
+                pv = c.run_platform_retention(dry_run=True)
+                for r in pv["sites"]:
+                    _print_report(r)
+                if not pv["releases_cleaned"]:
+                    err_console.print("Nothing to clean up.")
+                    return
+                if not typer.confirm(f"Clean up {pv['releases_cleaned']} release(s)?", default=False):
+                    raise typer.Exit(1)
+            res = c.run_platform_retention(dry_run=dry_run)
+            if is_json_mode():
+                print_json(res)
+                return
+            for r in res["sites"]:
+                _print_report(r)
+            verb = "Would clean" if dry_run else "Cleaned"
+            err_console.print(f"{verb} {res['releases_cleaned']} release(s) on {res['sites_checked']} site(s); "
+                              f"up to {_fmt_bytes(res['bytes_freed'])}"
+                              + (f"; registry GC: {res['registry_gc']}" if res.get("registry_gc") else ""))
+        handle(_run)
+
     job_app = typer.Typer(help="Inspect and cancel one-off program runs.")
     app.add_typer(job_app, name="job")
 
@@ -645,3 +768,57 @@ def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
             console.print(f"MCP server will use {url} (profile '{profile or config.active_profile_name()}').")
 
     return wait_and_report
+
+
+def _parse_policy(pairs: list[str]) -> dict:
+    """['keep_last=5', 'enabled=false'] -> {'keep_last': 5, 'enabled': False}"""
+    out: dict = {}
+    for pair in pairs:
+        key, sep, value = pair.partition("=")
+        if not sep:
+            raise typer.BadParameter(f"Expected key=value, got '{pair}'")
+        key, value = key.strip(), value.strip().lower()
+        if value in ("true", "yes", "on"):
+            out[key] = True
+        elif value in ("false", "no", "off"):
+            out[key] = False
+        else:
+            try:
+                out[key] = int(value)
+            except ValueError:
+                raise typer.BadParameter(f"{key}: expected a number or true/false, got '{value}'")
+    return out
+
+
+def _fmt_bytes(n: int | None) -> str:
+    n = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1000:
+            return f"{n:.0f} {unit}"
+        n /= 1000
+    return f"{n:.1f} TB"
+
+
+def _print_policy(res: dict, scope: str) -> None:
+    p, src = res["policy"], res.get("sources") or {}
+    labels = {
+        "enabled": "Cleanup on", "keep_last": "Keep the last N releases",
+        "keep_within_days": "Keep everything from the last N days", "keep_daily": "One per day for N days",
+        "keep_weekly": "One per week for N weeks", "keep_monthly": "One per month for N months",
+        "max_age_days": "Never keep by date beyond N days",
+    }
+    rows = [{"key": k, "what": labels.get(k, k), "value": str(v), "from": src.get(k, "")} for k, v in p.items()]
+    print_table([("key", "Setting"), ("what", "Meaning"), ("value", "Value"), ("from", "From")],
+                rows, title=f"Release cleanup policy ({scope})")
+
+
+def _print_report(r: dict) -> None:
+    verb = "would clean" if r.get("dry_run") else "cleaned"
+    if not r.get("cleaned"):
+        err_console.print(f"{r.get('site', '')}: nothing to clean up")
+    for c in r.get("cleaned", []):
+        detail = c.get("note") or (_fmt_bytes(c.get("bytes")) if c.get("removed") else "")
+        err_console.print(f"{r.get('site', '')} v{c['version']}: {verb} ({', '.join(c['reasons'])})"
+                          + (f" — {detail}" if detail else ""))
+    for e in r.get("errors", []):
+        err_console.print(f"[red]{r.get('site', '')}: {e}[/red]")

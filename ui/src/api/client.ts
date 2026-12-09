@@ -132,6 +132,54 @@ export interface Release {
   deployed_at?: string | null;
   can_rollback: boolean;
   error?: string | null;
+  pinned: boolean;
+  pruned_at?: string | null;
+  retention?: { keep: boolean; reasons: string[]; will_clean: boolean } | null;
+}
+
+export interface RetentionPolicy {
+  enabled: boolean;
+  keep_last: number;
+  keep_within_days: number;
+  keep_daily: number;
+  keep_weekly: number;
+  keep_monthly: number;
+  max_age_days: number;
+}
+
+export type RetentionSource = 'site' | 'platform' | 'default';
+
+export interface RetentionInfo {
+  policy: RetentionPolicy;
+  sources: Record<keyof RetentionPolicy, RetentionSource> | null;
+  defaults: RetentionPolicy;
+  limits: Record<string, { min: number; max: number }>;
+}
+
+export interface SiteRetention extends RetentionInfo {
+  override: Partial<RetentionPolicy> | null;
+  releases: { version: number; keep: boolean; reasons: string[]; will_clean: boolean; image?: string | null }[];
+  summary: { kept: number; to_clean: number; cleaned: number; pinned: number };
+}
+
+export interface RetentionSiteReport {
+  site_id: string;
+  site: string;
+  dry_run: boolean;
+  kept?: number;
+  cleaned: { version: number; image?: string; removed?: boolean; bytes?: number; note?: string; reasons: string[] }[];
+  sources_removed?: number;
+  bytes_freed: number;
+  errors: string[];
+}
+
+export interface RetentionRunAll {
+  dry_run: boolean;
+  sites_checked: number;
+  releases_cleaned: number;
+  bytes_freed: number;
+  registry_gc: string | null;
+  sites: RetentionSiteReport[];
 }
 
 export interface ReleaseRef {
@@ -569,6 +617,18 @@ export const api = {
     if (opts.version != null) q.set('version', String(opts.version));
     return request<RollbackPreview>('GET', `/sites/${siteId}/rollback/preview?${q}`);
   },
+  getSiteRetention: (siteId: string) => request<SiteRetention>('GET', `/sites/${siteId}/retention`),
+  setSiteRetention: (siteId: string, override: Partial<RetentionPolicy> | null) =>
+    request<SiteRetention>('PUT', `/sites/${siteId}/retention`, { override }),
+  runSiteRetention: (siteId: string, dryRun: boolean) =>
+    request<RetentionSiteReport>('POST', `/sites/${siteId}/retention/run`, { dry_run: dryRun }),
+  pinRelease: (siteId: string, version: number, pinned: boolean) =>
+    request<{ version: number; pinned: boolean }>('POST', `/sites/${siteId}/releases/${version}/pin`, { pinned }),
+  getPlatformRetention: () => request<RetentionInfo>('GET', '/platform/retention'),
+  setPlatformRetention: (policy: Partial<RetentionPolicy>) =>
+    request<RetentionInfo>('PUT', '/platform/retention', { policy, replace: true }),
+  runPlatformRetention: (dryRun: boolean) =>
+    request<RetentionRunAll>('POST', '/platform/retention/run', { dry_run: dryRun }),
   rollbackSite: (siteId: string, opts: { version?: number; restoreEnv?: boolean } = {}) =>
     request<RollbackResult>('POST', `/sites/${siteId}/rollback`, {
       version: opts.version, restore_env: opts.restoreEnv ?? true,

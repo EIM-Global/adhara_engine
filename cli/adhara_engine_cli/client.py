@@ -253,6 +253,29 @@ class EngineClient:
     def list_releases(self, site_id: str, limit: int = 30) -> list:
         return self._request("GET", f"/api/v1/sites/{site_id}/releases", params={"limit": limit})
 
+    # Release retention (cleanup policy)
+    def get_site_retention(self, site_id: str) -> dict:
+        return self._request("GET", f"/api/v1/sites/{site_id}/retention")
+
+    def set_site_retention(self, site_id: str, override: dict | None, replace: bool = False) -> dict:
+        return self._request("PUT", f"/api/v1/sites/{site_id}/retention",
+                             json={"override": override, "replace": replace})
+
+    def run_site_retention(self, site_id: str, dry_run: bool = False) -> dict:
+        return self._request("POST", f"/api/v1/sites/{site_id}/retention/run", json={"dry_run": dry_run})
+
+    def pin_release(self, site_id: str, version: int, pinned: bool = True) -> dict:
+        return self._request("POST", f"/api/v1/sites/{site_id}/releases/{version}/pin", json={"pinned": pinned})
+
+    def get_platform_retention(self) -> dict:
+        return self._request("GET", "/api/v1/platform/retention")
+
+    def set_platform_retention(self, policy: dict, replace: bool = False) -> dict:
+        return self._request("PUT", "/api/v1/platform/retention", json={"policy": policy, "replace": replace})
+
+    def run_platform_retention(self, dry_run: bool = False) -> dict:
+        return self._request("POST", "/api/v1/platform/retention/run", json={"dry_run": dry_run})
+
     def exec_in_site(self, site_id: str, command: list[str] | str, *, timeout: int = 30,
                      workdir: str | None = None, user: str | None = None) -> dict:
         body = {"command": command, "timeout": timeout}

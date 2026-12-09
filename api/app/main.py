@@ -25,6 +25,7 @@ from app.routers import (
     previews,
     platform,
     registry,
+    retention,
 )
 from app.services.container_manager import sync_all_sites
 
@@ -82,6 +83,7 @@ app.include_router(source.router)
 app.include_router(jobs.router)
 app.include_router(registry_credentials.router)
 app.include_router(engine.router)
+app.include_router(retention.router)
 
 
 # ── Rate Limiting ─────────────────────────────────────────────────
