@@ -387,6 +387,22 @@ grep -q '^ADHARA_HOST=' .env && sed -i 's|^ADHARA_HOST=.*|ADHARA_HOST=${SERVER_I
 "
 fi
 
+# Site hostnames: {site}.{workspace}.{tenant}.PLATFORM_DOMAIN. A domain needs a
+# wildcard DNS record (*.DOMAIN -> server IP); without one, use IP.sslip.io.
+if [ -n "$DOMAIN" ]; then
+  _PLATFORM_DOMAIN="$DOMAIN"
+  if [ -n "$ACME_EMAIL" ]; then _SITES_HTTPS=true; else _SITES_HTTPS=false; fi
+else
+  _PLATFORM_DOMAIN="${SERVER_IP}.sslip.io"
+  _SITES_HTTPS=false
+fi
+for _kv in "PLATFORM_DOMAIN=${_PLATFORM_DOMAIN}" "SITES_HTTPS=${_SITES_HTTPS}" "ENGINE_PUBLIC_IP=${SERVER_IP}"; do
+  _k="${_kv%%=*}"
+  STARTUP_CMDS+="
+if grep -qE '^#?[[:space:]]*${_k}=' .env; then sed -i -E 's|^#?[[:space:]]*${_k}=.*|${_kv}|' .env; else echo '${_kv}' >> .env; fi
+"
+done
+
 # Start engine
 STARTUP_CMDS+="
 echo ''
@@ -470,4 +486,9 @@ if [ "$RUNNING_AS_ROOT" = true ]; then
   warn "Always SSH as '${DEPLOY_USER}' from now on — not root."
 fi
 
+echo ""
+_URL="http://${SERVER_IP}"; [ -n "$DOMAIN" ] && _URL="https://${DOMAIN}"
+echo -e "  ${BOLD}Connect Claude / the CLI from your laptop:${RESET}"
+echo -e "    ${CYAN}pip install ./cli && adhara-engine setup --url ${_URL} --ssh ${DEPLOY_USER}@${SERVER_IP} --remote-dir ${ENGINE_DIR}${RESET}"
+echo -e "  ${DIM}(creates a tenant, workspace and scoped AI token; installs Claude skills + MCP)${RESET}"
 echo ""

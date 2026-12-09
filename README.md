@@ -583,6 +583,34 @@ The engine can be operated end-to-end by an AI assistant: ship a tool from a han
 files (no git repo), change a running app and redeploy, roll back, look inside a live
 container, and run one-off programs in a sandboxed container.
 
+### One-command account setup
+
+After the engine is installed (`make init`, `scripts/deploy_aws.sh`,
+`scripts/deploy_gcp.sh` or `scripts/deploy_ubuntu.sh`), connect the machine you'll
+work from:
+
+```bash
+make setup                         # engine on this machine
+adhara-engine setup --url http://203.0.113.7 --ssh ubuntu@203.0.113.7 --ssh-key ~/.ssh/key.pem   # remote engine
+```
+
+`setup` walks through: connect and check the engine → get a platform-admin token
+(from `--admin-token`, `$ADHARA_ADMIN_TOKEN`, `--admin-token-file`, the server's `.env`
+over `--ssh`, or a prompt) → create or reuse a **tenant** and **workspace** → mint a
+scoped **AI token** (preset `agent`) and save it as the current CLI profile with that
+default workspace → check site hostnames / wildcard DNS → optionally store a private
+registry login → install the Claude Code skills and register the MCP server → deploy
+and delete a tiny test app. It is idempotent, and non-interactive when there's no TTY
+(`adhara-engine --json setup -y --url ... --tenant ... --workspace ...`), so an AI tool
+can run it. The AWS and GCP deploy scripts offer to run it for you when they finish.
+
+```bash
+adhara-engine whoami               # identity, scopes, default workspace
+adhara-engine profile list         # several engines? one profile each; -P NAME / profile use NAME
+```
+
+Manual equivalent:
+
 ```bash
 pip install -e cli/                                   # CLI + MCP server
 adhara-engine login --url http://localhost:8000 --token <admin-or-user-token>
@@ -590,6 +618,22 @@ adhara-engine login --url http://localhost:8000 --token <admin-or-user-token>
 adhara-engine token create claude-agent --workspace acme/tools --preset agent --save
 adhara-engine claude install                          # Claude Code skills + MCP registration
 ```
+
+### Site hostnames and custom domains
+
+Every site is served at `SITE.WORKSPACE.TENANT.<PLATFORM_DOMAIN>`:
+
+| Where | `PLATFORM_DOMAIN` | DNS needed |
+|---|---|---|
+| Laptop | `localhost` (default) | none — `*.localhost` resolves locally |
+| Server, no domain | `<IP>.sslip.io` (the deploy scripts set this) | none — [sslip.io](https://sslip.io) maps it to the IP |
+| Server with a domain | `example.com` | wildcard `*.example.com A <IP>` |
+
+Set `SITES_HTTPS=true` (with `ACME_EMAIL`) for Let's Encrypt certificates on site
+hostnames, and `ENGINE_PUBLIC_IP` so custom-domain instructions show the right IP. A
+site can also have its own domains: `adhara-engine domain add T/W/S app.example.com`
+(or MCP `add_domain`) routes it immediately and prints the DNS records to create;
+`domain verify` checks them. `GET /api/v1/engine/info` shows the live settings.
 
 In this repository Claude Code picks up the skills in `.claude/skills/` and the MCP
 server in `.mcp.json` automatically. Elsewhere, `adhara-engine claude install` copies the
@@ -600,6 +644,7 @@ tools that change nothing.
 
 | Skill | Use it for |
 |---|---|
+| `adhara-setup` | Installing the engine and connecting an account (`adhara-engine setup`), domains |
 | `adhara-engine` | Operating the engine: list, deploy, restart, roll back, env, tokens |
 | `adhara-ship-app` | Building a small app/tool from files, deploying it, iterating on it |
 | `adhara-run-program` | Running a script once and getting its output |
@@ -942,6 +987,9 @@ cp .env.example .env
 | `ZITADEL_DB_PASSWORD` | `zitadel` | Zitadel database password (zitadel profile only) |
 | `GRAFANA_PASSWORD` | `admin` | Grafana admin password |
 | `ACME_EMAIL` | `admin@adharaweb.com` | Let's Encrypt email |
+| `PLATFORM_DOMAIN` | `localhost` | Sites are served at `site.workspace.tenant.PLATFORM_DOMAIN` (needs wildcard DNS unless `localhost` or `*.sslip.io`) |
+| `SITES_HTTPS` | `false` | Let's Encrypt certificates for site hostnames |
+| `ENGINE_PUBLIC_IP` | *(unset)* | Public IP shown in custom-domain DNS records and used to verify them |
 | `DOCKER_HOST_SOCKET` | `/var/run/docker.sock` | Docker socket path |
 | `API_BACKEND` | `http://api:8000` | UI → API proxy target |
 

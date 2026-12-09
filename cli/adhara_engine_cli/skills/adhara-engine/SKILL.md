@@ -17,13 +17,16 @@ Prefer the `adhara-engine` MCP tools when they are available (tool names like
 adhara-engine --json <command>   # machine-readable; progress goes to stderr
 ```
 
-If neither works, check the connection: `adhara-engine login --url URL --token TOKEN`
-saves credentials to `~/.config/adhara-engine/config.json` (env vars
-`ADHARA_ENGINE_URL` / `ADHARA_ENGINE_TOKEN` override it). Raw REST is documented in
-`AGENT_GUIDE.md` at the repository root.
+If neither works, check the connection with `adhara-engine whoami` (who the token
+is, which workspaces it reaches, its default workspace). Not connected at all → use
+the `adhara-setup` skill (`adhara-engine setup`). Connections are saved as profiles in
+`~/.config/adhara-engine/config.json` (`adhara-engine profile list|use`, `-P NAME`
+per command; env `ADHARA_ENGINE_URL` / `ADHARA_ENGINE_TOKEN` override). Raw REST is
+documented in `AGENT_GUIDE.md` at the repository root.
 
 References: sites are `tenant/workspace/site` or a UUID; workspaces are
-`tenant/workspace` or a UUID.
+`tenant/workspace` or a UUID. A profile made by `setup` has a **default workspace**:
+MCP tools that take `workspace` use it when you leave it out.
 
 ## Start by looking
 
@@ -45,6 +48,8 @@ References: sites are `tenant/workspace/site` or a UUID; workspaces are
 | Logs | `get_logs` | `site logs T/W/S -n 200` |
 | Run a command in the container | `exec_in_site` | `site exec T/W/S -- cmd` |
 | Run a program once | `run_program` | `run T/W -d DIR -r python -- python main.py` |
+| Custom domain for a site | `add_domain` → user adds DNS → `verify_domain` | `domain add T/W/S DOMAIN`, `domain verify T/W/S DOMAIN` |
+| Who am I / what can I reach | `engine_overview` | `whoami` |
 
 CLI commands that start a pipeline wait for it and exit non-zero on failure; the
 MCP tools return a stage-by-stage summary with the failing stage's log tail.
@@ -61,11 +66,15 @@ MCP tools return a stage-by-stage summary with the failing stage's log tail.
 - Never put secrets in uploaded files; use `set_env`. Directory uploads already skip
   `.env*`, keys and `.git`.
 - `exec_in_site` changes are lost on the next deploy — fix the source for anything permanent.
-- After any deploy, report the result: pipeline status, URL
-  (`http://SITE.WORKSPACE.TENANT.localhost` locally) and host port.
+- After any deploy, report the result: pipeline status, the `url` the engine returns
+  (`SITE.WORKSPACE.TENANT.<platform domain>` — `.localhost` on a laptop) and host port.
+- Custom domains: `add_domain` returns the DNS records to create — give them to the user
+  verbatim; you can't create DNS records yourself. Once they say it's done, call
+  `verify_domain`. Routing is applied as soon as the domain is added; HTTPS certificates
+  come from Let's Encrypt once DNS points at the engine.
 - For an AI agent's own access, create a scoped token rather than using an admin token:
   `adhara-engine token create NAME --workspace T/W --preset agent` (presets: viewer,
   deployer, runner, agent). The token is shown once.
 
-Related skills: `adhara-ship-app` (build and iterate on an app), `adhara-run-program`
+Related skills: `adhara-setup` (install / connect), `adhara-ship-app` (build and iterate on an app), `adhara-run-program`
 (one-off scripts), `adhara-debug-site` (something is broken).

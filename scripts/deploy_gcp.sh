@@ -436,6 +436,24 @@ set_env ADHARA_HOST '${VM_IP}'
 "
 fi
 
+# Site hostnames: {site}.{workspace}.{tenant}.PLATFORM_DOMAIN.
+# With a domain this needs a wildcard DNS record (*.DOMAIN -> VM IP);
+# without one, sslip.io resolves *.IP.sslip.io to the IP with no DNS setup.
+if [ -n "$DOMAIN" ]; then
+  STARTUP_SCRIPT+="
+set_env PLATFORM_DOMAIN '${DOMAIN}'
+set_env SITES_HTTPS '$([ -n "$ACME_EMAIL" ] && echo true || echo false)'
+"
+else
+  STARTUP_SCRIPT+="
+set_env PLATFORM_DOMAIN '${VM_IP}.sslip.io'
+set_env SITES_HTTPS 'false'
+"
+fi
+STARTUP_SCRIPT+="
+set_env ENGINE_PUBLIC_IP '${VM_IP}'
+"
+
 # Build the make command with profiles
 STARTUP_SCRIPT+="
 echo '── Starting Adhara Engine (${PROFILE_DESC}) ──'
@@ -532,3 +550,15 @@ echo ""
 echo -e "  ${DIM}To access admin services (Grafana, etc.) via SSH tunnel:${RESET}"
 echo -e "  ${DIM}gcloud compute ssh ${VM_NAME} --zone=${VM_ZONE} -- -L 3003:localhost:3003 -L 9001:localhost:9001${RESET}"
 echo ""
+
+# ── Account setup (CLI profile, AI token, Claude skills + MCP) ──────
+
+if [ -n "$DOMAIN" ] && [ -n "$ACME_EMAIL" ]; then ENGINE_URL="https://${DOMAIN}"
+elif [ -n "$DOMAIN" ]; then ENGINE_URL="http://${DOMAIN}"
+else ENGINE_URL="http://${VM_IP}"; fi
+ADMIN_TOKEN="$(gcloud compute ssh "$VM_NAME" --zone="$VM_ZONE" --quiet \
+  --command="grep -m1 '^ADHARA_ENGINE_TOKEN=' ~/projects/adhara_engine/.env" 2>/dev/null | cut -d= -f2- | tr -d '\r' || true)"
+# shellcheck source=lib/account_setup.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/account_setup.sh"
+offer_account_setup "$ENGINE_URL" "$ADMIN_TOKEN" \
+  "adhara-engine setup --url ${ENGINE_URL}   (admin token: ADHARA_ENGINE_TOKEN in ~/projects/adhara_engine/.env on the VM)"

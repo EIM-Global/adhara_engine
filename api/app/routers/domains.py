@@ -15,6 +15,7 @@ Verification checks that the domain resolves to the engine's IP.
 """
 
 import hashlib
+import re
 import socket
 import uuid
 
@@ -24,18 +25,17 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import require_auth
 from app.core.authorize import authorize
+from app.core import hostnames
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.permissions import Permission
 from app.models.site import Site
 from app.models.workspace import Workspace
 from app.models.tenant import Tenant
+from app.services import container_manager
 
 router = APIRouter(tags=["domains"])
 
-# The base domain for platform subdomains.
-# In production this comes from settings; fallback to localhost for dev.
-PLATFORM_DOMAIN = getattr(settings, "platform_domain", None) or "adharaengine.com"
 
 
 # ── Schemas ────────────────────────────────────────────────────────────
@@ -58,6 +58,10 @@ class DomainResponse(BaseModel):
     verified: bool = False
     dns_records: list[DNSRecord] = []
     verification_token: str | None = None
+    url: str | None = None
+    # True when routing was re-applied to the running container (add/remove).
+    applied: bool | None = None
+    note: str | None = None
 
 
 # ── Helpers ────────────────────────────────────────────────────────────
@@ -69,7 +73,7 @@ def _get_platform_subdomain(site: Site, db: Session) -> str:
     tenant = db.query(Tenant).filter(Tenant.id == site.tenant_id).first()
     ws_slug = workspace.slug if workspace else "default"
     t_slug = tenant.slug if tenant else "default"
-    return f"{site.slug}.{ws_slug}.{t_slug}.{PLATFORM_DOMAIN}"
+    return hostnames.site_hostname(site.slug, ws_slug, t_slug)
 
 
 def _verification_token(site_id: uuid.UUID, domain: str) -> str:
@@ -95,13 +99,25 @@ def _build_dns_records(domain: str, platform_subdomain: str, site_id: uuid.UUID)
     """
     is_apex = _is_apex_domain(domain)
     records: list[DNSRecord] = []
+    ip = settings.engine_public_ip or "<engine public IP>"
+    # A CNAME to the platform hostname only helps if that name resolves publicly.
+    if hostnames.platform_domain() == "localhost":
+        records.append(DNSRecord(
+            type="A", name=domain, value=ip,
+            purpose="Points the domain at the engine server",
+        ))
+        records.append(DNSRecord(
+            type="TXT", name=f"_adhara-verify.{domain}", value=_verification_token(site_id, domain),
+            purpose="Optional \u2014 proves domain ownership",
+        ))
+        return records
 
     if is_apex:
         # A record first (recommended for apex)
         records.append(DNSRecord(
             type="A",
             name=domain,
-            value=settings.engine_public_ip,
+            value=ip,
             purpose="Recommended for root domains \u2014 points to engine IP",
         ))
         records.append(DNSRecord(
@@ -121,7 +137,7 @@ def _build_dns_records(domain: str, platform_subdomain: str, site_id: uuid.UUID)
         records.append(DNSRecord(
             type="A",
             name=domain,
-            value=settings.engine_public_ip,
+            value=ip,
             purpose="Alternative \u2014 use if CNAME isn't supported",
         ))
 
@@ -137,12 +153,30 @@ def _build_dns_records(domain: str, platform_subdomain: str, site_id: uuid.UUID)
 
 
 def _check_domain_verified(domain: str) -> bool:
-    """Check if a domain resolves (basic DNS propagation check)."""
+    """DNS check: the domain resolves — to this engine's IP when ENGINE_PUBLIC_IP is set."""
     try:
         result = socket.getaddrinfo(domain, None)
-        return bool(result)
-    except socket.gaierror:
+    except (socket.gaierror, UnicodeError):
         return False
+    if not result:
+        return False
+    if settings.engine_public_ip:
+        return settings.engine_public_ip in {r[4][0] for r in result}
+    return True
+
+
+_DOMAIN_RE = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+async def _apply_routing(db: Session, site: Site) -> tuple[bool, str | None]:
+    """Restart a running site from its current image so Traefik picks up the new hosts."""
+    if site.status != "running" or not site.current_deployment_id:
+        return False, "Site is not running; the domain applies on its next deploy."
+    try:
+        await container_manager.restart_site(db, str(site.id))
+        return True, None
+    except Exception as e:  # routing will still apply on the next deploy
+        return False, f"Saved, but re-applying routing failed: {e}. Restart the site."
 
 
 # ── Endpoints ──────────────────────────────────────────────────────────
@@ -170,6 +204,7 @@ async def list_domains(
         is_platform=True,
         verified=True,
         dns_records=[],
+        url=f"{'https' if hostnames.https_enabled() else 'http'}://{platform_subdomain}",
     ))
 
     # 2. Custom domains with DNS instructions
@@ -199,22 +234,37 @@ async def add_domain(
     if not site:
         raise HTTPException(status_code=404, detail="Site not found")
 
-    domains = list(site.custom_domains or [])
-    if data.domain in domains:
-        raise HTTPException(status_code=409, detail=f"Domain '{data.domain}' already added")
+    domain = data.domain.strip().rstrip(".").lower()
+    if not _DOMAIN_RE.match(domain):
+        raise HTTPException(status_code=422, detail=f"'{data.domain}' is not a valid domain name")
+    if domain.endswith(".localhost") or domain == hostnames.platform_domain() \
+            or domain.endswith("." + hostnames.platform_domain()):
+        raise HTTPException(status_code=422,
+                            detail="That name is already served by the engine's platform domain")
+    taken = db.query(Site).filter(Site.id != site.id, Site.custom_domains.isnot(None)).all()
+    if any(domain in (s.custom_domains or []) for s in taken):
+        raise HTTPException(status_code=409, detail=f"Domain '{domain}' is used by another site")
 
-    domains.append(data.domain)
+    domains = list(site.custom_domains or [])
+    if domain in domains:
+        raise HTTPException(status_code=409, detail=f"Domain '{domain}' already added")
+
+    domains.append(domain)
     site.custom_domains = domains
     db.commit()
 
+    applied, note = await _apply_routing(db, site)
     platform_subdomain = _get_platform_subdomain(site, db)
 
     return DomainResponse(
-        domain=data.domain,
+        domain=domain,
         is_platform=False,
-        verified=False,
-        dns_records=_build_dns_records(data.domain, platform_subdomain, site.id),
-        verification_token=_verification_token(site.id, data.domain),
+        verified=_check_domain_verified(domain),
+        dns_records=_build_dns_records(domain, platform_subdomain, site.id),
+        verification_token=_verification_token(site.id, domain),
+        url=f"https://{domain}",
+        applied=applied,
+        note=note,
     )
 
 
@@ -239,7 +289,8 @@ async def remove_domain(
     site.custom_domains = domains
     db.commit()
 
-    return {"removed": domain, "remaining": domains}
+    applied, note = await _apply_routing(db, site)
+    return {"removed": domain, "remaining": domains, "applied": applied, "note": note}
 
 
 @router.post("/api/v1/sites/{site_id}/domains/{domain}/verify", response_model=DomainResponse)

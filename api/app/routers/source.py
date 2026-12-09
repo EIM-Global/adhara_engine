@@ -35,6 +35,7 @@ from app.schemas.source import (
     SourcePushResponse,
     SourceUploadResponse,
 )
+from app.core import hostnames
 from app.services import pipeline_queue, registry_auth, source_uploads
 from app.services.source_uploads import UploadError
 
@@ -287,7 +288,7 @@ async def upsert_app(
         site.runtime_env = {**(site.runtime_env or {}), **body.env}
 
     tenant_slug = workspace.tenant.slug
-    hostname = f"{site.slug}.{workspace.slug}.{tenant_slug}.localhost"
+    hostname = hostnames.site_hostname(site.slug, workspace.slug, tenant_slug)
 
     if body.image:
         try:
@@ -304,7 +305,8 @@ async def upsert_app(
             run_id = run.id
         return AppUpsertResponse(
             site_id=site.id, slug=site.slug, created=created, source_type="docker_registry",
-            image=image, pipeline_run_id=run_id, hostname=hostname, host_port=site.host_port,
+            image=image, pipeline_run_id=run_id, hostname=hostname,
+            url=hostnames.site_url(site.slug, workspace.slug, tenant_slug), host_port=site.host_port,
         )
 
     try:
@@ -324,5 +326,6 @@ async def upsert_app(
         dockerfile_generated=generated,
         pipeline_run_id=run_id,
         hostname=hostname,
+        url=hostnames.site_url(site.slug, workspace.slug, tenant_slug),
         host_port=site.host_port,
     )

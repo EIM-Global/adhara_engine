@@ -39,9 +39,16 @@ class Settings(BaseSettings):
     # Engine
     engine_secret_key: str = ""
 
-    # Platform domain for auto-generated site subdomains
-    # Sites get: {slug}.{workspace}.{tenant}.{platform_domain}
-    platform_domain: str = "adharaengine.com"
+    # Base domain for auto-generated site hostnames:
+    #   {site}.{workspace}.{tenant}.{platform_domain}
+    # "localhost" works on the engine host itself (browsers resolve *.localhost).
+    # On a server, use a domain with a wildcard DNS record (*.apps.example.com -> IP),
+    # or "<public-ip>.sslip.io" for zero-config wildcard DNS.
+    platform_domain: str = "localhost"
+
+    # Serve site hostnames over HTTPS too (Let's Encrypt HTTP-01 via Traefik;
+    # needs ACME_EMAIL and a real, publicly resolvable platform_domain).
+    sites_https: bool = False
 
     # Public IP of the engine server (shown in A record DNS instructions)
     # Set this to the actual public IP once deployed

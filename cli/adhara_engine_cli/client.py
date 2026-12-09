@@ -36,10 +36,11 @@ class EngineClient:
 
     # ── Tenants ──────────────────────────────────────────────────────────
 
-    def create_tenant(self, name: str, email: str, plan: str = "free") -> dict:
-        return self._request("POST", "/api/v1/tenants", json={
-            "name": name, "owner_email": email, "plan": plan,
-        })
+    def create_tenant(self, name: str, email: str, plan: str = "free", slug: str | None = None) -> dict:
+        body = {"name": name, "owner_email": email, "plan": plan}
+        if slug:
+            body["slug"] = slug
+        return self._request("POST", "/api/v1/tenants", json=body)
 
     def list_tenants(self) -> list:
         return self._request("GET", "/api/v1/tenants")
@@ -57,8 +58,10 @@ class EngineClient:
 
     def create_workspace(self, tenant_id: str, name: str,
                          adhara_api_url: str | None = None,
-                         adhara_api_key: str | None = None) -> dict:
+                         adhara_api_key: str | None = None, slug: str | None = None) -> dict:
         payload: dict = {"name": name}
+        if slug:
+            payload["slug"] = slug
         if adhara_api_url:
             payload["adhara_api_url"] = adhara_api_url
         if adhara_api_key:
@@ -339,6 +342,18 @@ class EngineClient:
 
     def health(self) -> dict:
         return self._request("GET", "/health")
+
+    def engine_info(self) -> dict:
+        """Public engine facts (site domain, HTTPS, features). Cached per client."""
+        if getattr(self, "_engine_info", None) is None:
+            try:
+                self._engine_info = self._request("GET", "/api/v1/engine/info")
+            except EngineAPIError:
+                self._engine_info = {}  # older engine
+        return self._engine_info
+
+    def whoami(self) -> dict:
+        return self._request("GET", "/api/v1/me")
 
 
 class EngineAPIError(Exception):

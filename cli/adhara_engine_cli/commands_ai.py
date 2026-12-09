@@ -10,14 +10,13 @@ non-zero if it fails, so scripts and AI agents can chain commands safely.
 from __future__ import annotations
 
 import base64
-import shutil
 import sys
 from pathlib import Path
 from typing import Callable, List, Optional
 
 import typer
 
-from adhara_engine_cli import agent_ops, config
+from adhara_engine_cli import agent_ops, claude_integration, config
 from adhara_engine_cli.client import EngineAPIError, EngineClient
 from adhara_engine_cli.output import (
     console, err_console, is_json_mode, print_detail, print_error, print_json,
@@ -45,6 +44,18 @@ TOKEN_PRESETS = {
 }
 
 
+def print_claude_result(res: dict) -> None:
+    console.print(f"[green]Installed skills[/green] {', '.join(res['skills'])} → {res['skills_dir']}")
+    if res["mcp"] == "registered":
+        console.print("[green]Registered MCP server 'adhara-engine' with Claude Code[/green]")
+    elif res["mcp"] == "failed":
+        err_console.print(f"[yellow]claude mcp add failed:[/yellow] {res['mcp_error']}")
+        console.print("Run it yourself:  " + res["mcp_command"])
+    elif res["mcp"] == "no-claude":
+        console.print("Claude Code CLI not found. Register the MCP server later with:\n  "
+                      + res["mcp_command"])
+
+
 def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
              registry_app: typer.Typer,
              get_client: Callable[[], EngineClient], handle: Callable) -> Callable:
@@ -65,7 +76,7 @@ def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
 
         run = get_client().wait_pipeline(run_id, timeout=timeout, on_update=on_update)
         summary = agent_ops.summarize_pipeline(run)
-        url = agent_ops.site_url(path) if path else None
+        url = agent_ops.site_url(path, get_client()) if path else None
         if url:
             summary["url"] = url
         if is_json_mode():
@@ -550,42 +561,17 @@ def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
         project: Optional[Path] = typer.Option(
             None, "--project", help="Install into PROJECT/.claude/skills (default: ~/.claude/skills)"),
         register_mcp: bool = typer.Option(True, "--mcp/--no-mcp", help="Register the MCP server with `claude mcp add`"),
+        profile: Optional[str] = typer.Option(None, "--profile",
+                                              help="Pin the MCP server to this saved profile"),
     ):
         """Install the Adhara Engine skills for Claude Code and register the MCP server."""
-        src = Path(__file__).parent / "skills"
-        dest = (project / ".claude" / "skills") if project else Path.home() / ".claude" / "skills"
-        dest.mkdir(parents=True, exist_ok=True)
-        installed = []
-        for skill in sorted(p for p in src.iterdir() if (p / "SKILL.md").is_file()):
-            target = dest / skill.name
-            if target.exists() or target.is_symlink():
-                if target.is_symlink() or target.is_file():
-                    target.unlink()
-                else:
-                    shutil.rmtree(target)
-            shutil.copytree(skill, target)
-            installed.append(skill.name)
-        console.print(f"[green]Installed skills[/green] {', '.join(installed)} → {dest}")
-
-        exe = shutil.which("adhara-engine") or "adhara-engine"
-        cmd = ["claude", "mcp", "add", "adhara-engine", "--scope",
-               "project" if project else "user", "--", exe, "mcp"]
-        if register_mcp and shutil.which("claude"):
-            import subprocess
-            r = subprocess.run(cmd, cwd=str(project) if project else None,
-                               capture_output=True, text=True)
-            if r.returncode == 0:
-                console.print("[green]Registered MCP server 'adhara-engine' with Claude Code[/green]")
-            else:
-                err_console.print(f"[yellow]claude mcp add failed:[/yellow] {r.stderr.strip() or r.stdout.strip()}")
-                console.print("Run it yourself:  " + " ".join(cmd))
-        else:
-            console.print("Register the MCP server with:\n  " + " ".join(cmd))
+        res = claude_integration.install(project, register_mcp, profile)
+        print_claude_result(res)
         url, tok = config.resolve()
         if not tok:
-            console.print("[yellow]No token saved yet.[/yellow] Run `adhara-engine login` "
-                          "(or `adhara-engine token create claude --workspace T/W --save`).")
+            console.print("[yellow]No token saved yet.[/yellow] Run `adhara-engine setup` "
+                          "(or `adhara-engine login`).")
         else:
-            console.print(f"MCP server will use {url} with the saved token.")
+            console.print(f"MCP server will use {url} (profile '{profile or config.active_profile_name()}').")
 
     return wait_and_report

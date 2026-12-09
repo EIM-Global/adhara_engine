@@ -11,6 +11,7 @@ from typing import AsyncIterator
 import docker
 from docker.errors import ContainerError, ImageNotFound, NotFound
 
+from app.core import hostnames
 from app.services import registry_auth
 from app.services.deploy_target import DeployConfig, DeployResult, DeployTarget
 
@@ -31,8 +32,8 @@ def _build_runtime_env(config: DeployConfig) -> dict:
 
 
 def _default_hostname(config: DeployConfig) -> str:
-    """Generate default hostname: {site}.{workspace}.{tenant}.localhost."""
-    return f"{config.site_slug}.{config.workspace_slug}.{config.tenant_slug}.localhost"
+    """Default hostname: {site}.{workspace}.{tenant}.{PLATFORM_DOMAIN}."""
+    return hostnames.site_hostname(config.site_slug, config.workspace_slug, config.tenant_slug)
 
 
 def _traefik_labels(config: DeployConfig) -> dict:
@@ -50,14 +51,24 @@ def _traefik_labels(config: DeployConfig) -> dict:
         "traefik.enable": "true",
         f"traefik.http.routers.{name}.rule": host_rule,
         f"traefik.http.routers.{name}.entrypoints": "web",
+        # Host-specific site routes must beat the engine's path-only routes
+        # (/api, /health, /v2 at priority 100-300), or a site's own /api would
+        # be answered by the engine.
+        f"traefik.http.routers.{name}.priority": "1000",
         f"traefik.http.services.{name}.loadbalancer.server.port": str(config.container_port),
     }
 
-    # Add HTTPS router for custom domains (not localhost)
-    if config.custom_domains:
-        labels[f"traefik.http.routers.{name}-secure.rule"] = host_rule
+    # HTTPS: always for custom domains; for the default hostname when SITES_HTTPS
+    # is on (a .localhost name can't get a public certificate).
+    secure_hosts = [f"Host(`{d}`)" for d in (config.custom_domains or [])]
+    if hostnames.https_enabled():
+        secure_hosts.insert(0, f"Host(`{hostname}`)")
+    if secure_hosts:
+        labels[f"traefik.http.routers.{name}-secure.rule"] = " || ".join(secure_hosts)
         labels[f"traefik.http.routers.{name}-secure.entrypoints"] = "websecure"
+        labels[f"traefik.http.routers.{name}-secure.priority"] = "1000"
         labels[f"traefik.http.routers.{name}-secure.tls.certresolver"] = "letsencrypt"
+        labels[f"traefik.http.routers.{name}-secure.service"] = name
 
     return labels
 

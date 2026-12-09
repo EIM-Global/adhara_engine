@@ -84,5 +84,7 @@ For image-based sites: deploy a new image tag with `deploy_app` (same slug, new
 
 ## Report back
 
-Tell the user the site path, URL (`http://SLUG.WORKSPACE.TENANT.localhost` on a local
-engine, or `http://localhost:HOST_PORT`), what changed, and how to roll back.
+Tell the user the site path, the `url` the engine returned (`SLUG.WORKSPACE.TENANT.<platform
+domain>` — `.localhost` on a laptop, e.g. `.203.0.113.7.sslip.io` on a server; the host
+port also works), what changed, and how to roll back. If they want it on their own
+domain, use `add_domain` and hand them the DNS records it returns.

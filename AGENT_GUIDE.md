@@ -2,6 +2,11 @@
 
 > **Purpose**: This document gives an AI agent everything it needs to programmatically create tenants, workspaces, sites, and deploy applications through the Adhara Engine API. No codebase scanning required.
 
+> **Not connected yet?** `adhara-engine setup --url ENGINE_URL` (or `make setup` on the
+> engine's own machine) creates a tenant, workspace and scoped AI token, saves a CLI
+> profile, installs the Claude skills and registers the MCP server — see
+> [Account setup](#account-setup). Check an existing connection with `adhara-engine whoami`.
+
 > **Fastest path for AI assistants:** use the MCP server (`adhara-engine mcp`) or the
 > CLI's agent commands (`app up`, `site push`, `run`, `site rollback`, `site exec`) —
 > see [AI-native workflows](#ai-native-workflows). Claude Code skills live in
@@ -256,6 +261,27 @@ Host ports are auto-assigned from the range 4001-5000.
 These endpoints let an AI assistant (or any script) ship and change software without a git
 repository, roll back, inspect running containers and run small programs.
 
+### Account setup
+
+```bash
+adhara-engine setup --url https://engine.example.com --ssh ubuntu@203.0.113.7   # admin token read from the server's .env
+ADHARA_ADMIN_TOKEN=ae_live_... adhara-engine --json setup -y --url URL \
+  --tenant acme --email ops@acme.com --workspace tools [--preset agent] [--allow-registry-logins]
+```
+
+Steps: health + `engine/info` → admin token → tenant → workspace → scoped token (saved as
+the current profile, default workspace `tenant/workspace`) → hostname/DNS check → optional
+registry login → Claude skills + `claude mcp add` → smoke-test deploy. Re-runs reuse what
+exists. Profiles live in `~/.config/adhara-engine/config.json` (mode 0600):
+`adhara-engine profile list|use|remove`, `-P NAME` per command, env `ADHARA_ENGINE_PROFILE`.
+
+### Engine info and identity
+
+- `GET /api/v1/engine/info` (no auth) → `{name, version, platform_domain,
+  site_hostname_pattern, sites_https, public_ip, features, custom_domain_dns}`.
+- `GET /api/v1/me` → `{sub, email, name, auth, token_id, token_name, scopes, memberships}` —
+  works for scoped tokens, so an agent can see what it may touch.
+
 ### Resolve slug paths
 
 `GET /api/v1/resolve?path=tenant/workspace/site` → `{tenant_id, workspace_id, site_id, ...}`.
@@ -382,7 +408,9 @@ MCP tools: `engine_overview`, `list_sites`, `get_site`, `get_logs`, `get_pipelin
 `read_source`, `get_env` (values masked unless `reveal`), `get_job`, `list_jobs`,
 `list_registry_logins`, `deploy_app` (files or image), `push_source`, `set_registry_login`,
 `remove_registry_login`, `create_site`, `deploy_site`, `rollback_site`, `restart_site`,
-`stop_site`, `set_env`, `exec_in_site`, `run_program`, `cancel_job`.
+`stop_site`, `set_env`, `exec_in_site`, `run_program`, `cancel_job`, `list_domains`,
+`add_domain`, `verify_domain`, `remove_domain`. Tools that take `workspace` default to the
+profile's default workspace.
 
 CLI equivalents (all accept `tenant/workspace/site` or UUIDs, wait for pipelines and exit
 non-zero on failure; add `--json` for machine-readable output):
@@ -417,12 +445,24 @@ Example: `ae-acme-production-my-app`
 
 ### Default hostname
 ```
-{site_slug}.{workspace_slug}.{tenant_slug}.localhost
+{site_slug}.{workspace_slug}.{tenant_slug}.{PLATFORM_DOMAIN}
 ```
-Example: `my-app.production.acme.localhost`
+Example: `my-app.production.acme.localhost` (laptop), `my-app.production.acme.203.0.113.7.sslip.io`
+(server without a domain), `my-app.production.acme.apps.example.com` (needs wildcard DNS
+`*.apps.example.com`). `SITES_HTTPS=true` gets Let's Encrypt certificates for them. Deploy and
+upsert responses include the full `url`.
 
 ### Custom domains
-Set via `custom_domains` array on site creation/update. Traefik handles SSL automatically via Let's Encrypt.
+```
+GET    /api/v1/sites/{id}/domains
+POST   /api/v1/sites/{id}/domains            {"domain": "app.example.com"}
+POST   /api/v1/sites/{id}/domains/{domain}/verify
+DELETE /api/v1/sites/{id}/domains/{domain}
+```
+Adding returns `dns_records` to create (CNAME to the site hostname for subdomains, A to
+`ENGINE_PUBLIC_IP` for apex domains, plus a TXT record), `url`, `applied` (routing updated on
+the running container) and `note`. Domains are validated, lowercased and unique across sites.
+Traefik gets a Let's Encrypt certificate once DNS points at the engine.
 
 ### Docker network
 All containers join `adhara-engine-net` bridge network. Services can reach each other by container name.

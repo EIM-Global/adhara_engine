@@ -93,4 +93,5 @@ class AppUpsertResponse(BaseModel):
     dockerfile_generated: bool = False
     pipeline_run_id: uuid.UUID | None = None
     hostname: str
+    url: str | None = None
     host_port: int | None

@@ -19,7 +19,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from adhara_engine_cli import agent_ops
+from adhara_engine_cli import agent_ops, config
 from adhara_engine_cli.client import JOB_TERMINAL, EngineAPIError, EngineClient
 
 Runtime = Literal["python", "node", "static", "shell"]
@@ -35,6 +35,8 @@ Typical flows:
 - Run an existing container image (public or private registry): deploy_app with image;
   private registries need a login (list_registry_logins / set_registry_login).
 - Rebuild from git, or re-pull an image's tag: deploy_site. Undo a bad release: rollback_site.
+- Custom domains: add_domain returns DNS records for the user to create; verify_domain
+  checks them. Each site also has a platform hostname (see below).
 - Debug: get_site (status, current deployment), get_logs, get_pipeline, exec_in_site.
 - Run a small program once: run_program (files or an image), returns output + exit code.
 
@@ -57,11 +59,31 @@ def build_server(base_url: str | None = None, token: str | None = None,
     # httpx logs every request at INFO; keep the MCP client's stderr readable.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     client = EngineClient(base_url, token)
+    default_ws = config.default_workspace()
+    instructions = INSTRUCTIONS
+    if default_ws:
+        instructions += (f"\nDefault workspace: {default_ws} — tools use it when `workspace` is "
+                         f"omitted; site refs inside it are '{default_ws}/SITE'.")
+    try:
+        info = client.engine_info()
+    except Exception:
+        info = {}
+    if info.get("platform_domain"):
+        instructions += (f"\nSites are served at {'https' if info.get('sites_https') else 'http'}://"
+                         f"{info.get('site_hostname_pattern')}.")
+
+    def ws_ref(workspace: str | None) -> str:
+        if workspace:
+            return workspace
+        if default_ws:
+            return default_ws
+        raise ValueError("Pass workspace ('tenant/workspace'); this profile has no default workspace")
+
     mcp = MCPServer(
         name="adhara-engine",
         title="Adhara Engine",
         description="Deploy, change, debug and run programs on an Adhara Engine instance.",
-        instructions=INSTRUCTIONS,
+        instructions=instructions,
         version="0.2.0",
         log_level="WARNING",
     )
@@ -97,7 +119,7 @@ def build_server(base_url: str | None = None, token: str | None = None,
         out = agent_ops.summarize_pipeline(run)
         if out["status"] not in ("succeeded", "failed", "cancelled"):
             out["note"] = f"Still {out['status']} after {timeout}s; call get_pipeline later."
-        if path and (url := agent_ops.site_url(path)):
+        if path and (url := agent_ops.site_url(path, client)):
             out["url"] = url
         return out
 
@@ -130,8 +152,11 @@ def build_server(base_url: str | None = None, token: str | None = None,
                 raise
         # Scoped token: list what its own scopes grant.
         out["scoped_token"] = True
-        mine = next((t for t in client.list_tokens()
-                     if client.token and client.token.startswith(t["token_prefix"])), None)
+        try:
+            mine = client.whoami()
+        except EngineAPIError:  # older engine without /me
+            mine = next((t for t in client.list_tokens()
+                         if client.token and client.token.startswith(t["token_prefix"])), None)
         workspaces, sites = [], []
         for sc in (mine or {}).get("scopes") or []:
             if not isinstance(sc, dict):
@@ -146,12 +171,14 @@ def build_server(base_url: str | None = None, token: str | None = None,
             if sc.get("permissions"):
                 out.setdefault("permissions", sorted(set(out.get("permissions", [])) | set(sc["permissions"])))
         out["workspaces"], out["sites"] = workspaces, sites
+        if default_ws:
+            out["default_workspace"] = default_ws
         return out
 
     @tool(read=True, title="List sites")
-    def list_sites(workspace: str) -> list[dict]:
+    def list_sites(workspace: str | None = None) -> list[dict]:
         """List sites in a workspace ("tenant/workspace" or UUID)."""
-        ws = agent_ops.workspace_ref(client, workspace)
+        ws = agent_ops.workspace_ref(client, ws_ref(workspace))
         return [_compact_site(s) for s in client.list_sites(ws["id"])]
 
     @tool(read=True, title="Get site")
@@ -169,7 +196,7 @@ def build_server(base_url: str | None = None, token: str | None = None,
             for d in client.list_deployments(s["id"])[:5]
         ]
         out["pipelines"] = client.list_pipelines(s["id"])[:5]
-        if url := agent_ops.site_url(path_of(site, s)):
+        if url := agent_ops.site_url(path_of(site, s), client):
             out["url"] = url
         return out
 
@@ -213,17 +240,17 @@ def build_server(base_url: str | None = None, token: str | None = None,
         return client.get_job(job_id, wait=min(max(wait_seconds, 0), 120))
 
     @tool(read=True, title="List jobs")
-    def list_jobs(workspace: str, limit: int = 20) -> list[dict]:
+    def list_jobs(workspace: str | None = None, limit: int = 20) -> list[dict]:
         """Recent program runs in a workspace."""
-        ws = agent_ops.workspace_ref(client, workspace)
+        ws = agent_ops.workspace_ref(client, ws_ref(workspace))
         return client.list_jobs(ws["id"], limit=limit)
 
     # ── Changing things ─────────────────────────────────────────────────
 
     @tool(idempotent=True, title="Deploy app from files or image")
     def deploy_app(
-        workspace: str,
         slug: str,
+        workspace: str | None = None,
         files: list[dict] | None = None,
         image: str | None = None,
         runtime: Runtime | None = None,
@@ -251,7 +278,7 @@ def build_server(base_url: str | None = None, token: str | None = None,
         """
         if bool(files) == bool(image):
             raise ValueError("Give exactly one of files or image")
-        ws = agent_ops.workspace_ref(client, workspace)
+        ws = agent_ops.workspace_ref(client, ws_ref(workspace))
         res = client.upsert_app(ws["id"], slug, files, image=image, runtime=runtime,
                                 start_command=start_command, container_port=container_port,
                                 health_check_path=health_check_path, env=env)
@@ -267,26 +294,26 @@ def build_server(base_url: str | None = None, token: str | None = None,
         return out
 
     @tool(read=True, title="List registry logins")
-    def list_registry_logins(workspace: str) -> list[dict]:
+    def list_registry_logins(workspace: str | None = None) -> list[dict]:
         """Container registries the engine can pull private images from for this workspace
         (its own logins plus tenant-wide ones). Passwords are never returned."""
-        ws = agent_ops.workspace_ref(client, workspace)
+        ws = agent_ops.workspace_ref(client, ws_ref(workspace))
         return client.list_registry_credentials(workspace_id=str(ws["id"]))
 
     @tool(idempotent=True, title="Store registry login")
-    def set_registry_login(workspace: str, registry: str, username: str, password: str,
-                           verify: bool = True) -> dict:
+    def set_registry_login(registry: str, username: str, password: str,
+                           workspace: str | None = None, verify: bool = True) -> dict:
         """Store a login for a private registry (docker.io, ghcr.io, ECR, Artifact Registry,
         self-hosted) for this workspace, after testing it. Only use credentials the user gave
         you for this purpose; prefer a read-only pull token. Never echo the password back."""
-        ws = agent_ops.workspace_ref(client, workspace)
+        ws = agent_ops.workspace_ref(client, ws_ref(workspace))
         return client.set_registry_credential(registry, username, password, verify=verify,
                                               workspace_id=str(ws["id"]))
 
     @tool(destructive=True, idempotent=True, title="Remove registry login")
-    def remove_registry_login(workspace: str, registry: str) -> dict:
+    def remove_registry_login(registry: str, workspace: str | None = None) -> dict:
         """Delete this workspace's stored login for a registry (tenant-wide logins are untouched)."""
-        ws = agent_ops.workspace_ref(client, workspace)
+        ws = agent_ops.workspace_ref(client, ws_ref(workspace))
         return client.delete_registry_credential(registry, workspace_id=str(ws["id"]))
 
     @tool(title="Push source to existing site")
@@ -304,12 +331,13 @@ def build_server(base_url: str | None = None, token: str | None = None,
         return res
 
     @tool(title="Create site")
-    def create_site(workspace: str, name: str,
-                    source_type: Literal["git_repo", "docker_image", "upload"],
+    def create_site(name: str,
+                    source_type: Literal["git_repo", "docker_image", "docker_registry", "upload"],
+                    workspace: str | None = None,
                     source_url: str | None = None, container_port: int = 3000,
                     health_check_path: str = "/") -> dict:
         """Create a site from a git repo URL or docker image (use deploy_app for files)."""
-        ws = agent_ops.workspace_ref(client, workspace)
+        ws = agent_ops.workspace_ref(client, ws_ref(workspace))
         return _compact_site(client.create_site(ws["id"], name, source_type, source_url,
                                                 container_port=container_port,
                                                 health_check_path=health_check_path))
@@ -368,9 +396,37 @@ def build_server(base_url: str | None = None, token: str | None = None,
         return client.exec_in_site(s["id"], command, timeout=min(timeout_seconds, 300),
                                    workdir=workdir)
 
+    @tool(read=True, title="List domains")
+    def list_domains(site: str) -> list[dict]:
+        """Hostnames a site answers on: its platform hostname plus custom domains, with the
+        DNS records each custom domain needs and whether DNS already points at the engine."""
+        s = agent_ops.site_ref(client, site)
+        return client.list_domains(s["id"])
+
+    @tool(idempotent=True, title="Add custom domain")
+    def add_domain(site: str, domain: str) -> dict:
+        """Serve a site on a custom domain (e.g. app.example.com). Routing applies immediately
+        (the site restarts from its current image) and HTTPS is issued automatically once DNS
+        points at the engine. Returns the DNS records the user must create at their DNS provider
+        — show them to the user; you cannot create DNS records."""
+        s = agent_ops.site_ref(client, site)
+        return client.add_domain(s["id"], domain)
+
+    @tool(read=True, title="Verify custom domain")
+    def verify_domain(site: str, domain: str) -> dict:
+        """Check whether a custom domain's DNS points at the engine yet."""
+        s = agent_ops.site_ref(client, site)
+        return client.verify_domain(s["id"], domain)
+
+    @tool(destructive=True, idempotent=True, title="Remove custom domain")
+    def remove_domain(site: str, domain: str) -> dict:
+        """Stop serving a site on a custom domain."""
+        s = agent_ops.site_ref(client, site)
+        return client.remove_domain(s["id"], domain)
+
     @tool(title="Run a program")
     def run_program(
-        workspace: str,
+        workspace: str | None = None,
         files: list[dict] | None = None,
         image: str | None = None,
         runtime: Runtime | None = None,
@@ -391,7 +447,7 @@ def build_server(base_url: str | None = None, token: str | None = None,
         """
         if bool(files) == bool(image):
             raise ValueError("Give exactly one of files or image")
-        ws = agent_ops.workspace_ref(client, workspace)
+        ws = agent_ops.workspace_ref(client, ws_ref(workspace))
         job = client.create_job(ws["id"], name=name, files=files, image=image, runtime=runtime,
                                 command=command, env=env or {}, timeout_seconds=timeout_seconds,
                                 memory_mb=memory_mb, network=network, wait=60 if wait else 0)

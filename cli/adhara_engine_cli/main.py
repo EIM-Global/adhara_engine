@@ -36,9 +36,13 @@ def main(
     token: Optional[str] = typer.Option(None, "--token", "-t", envvar="ADHARA_ENGINE_TOKEN",
                                         help="API token (default: saved by `adhara-engine login`)"),
     json_output: bool = typer.Option(False, "--json", "-j", help="Output as JSON"),
+    profile: Optional[str] = typer.Option(None, "--profile", "-P", envvar="ADHARA_ENGINE_PROFILE",
+                                          help="Saved profile to use (see `adhara-engine profile list`)"),
 ):
     """Adhara Engine CLI."""
     global _client
+    from adhara_engine_cli import config as _config
+    _config.select_profile(profile)
     _client = EngineClient(api_url or None, token=token or None)
     set_json_mode(json_output)
 
@@ -474,6 +478,9 @@ def domain_add(
             console.print("\n[yellow]Configure these DNS records:[/yellow]")
             for rec in result.get("dns_records", []):
                 console.print(f"  {rec['type']}  {rec['name']}  →  {rec['value']}")
+            console.print(f"\nThen run: adhara-engine domain verify {path} {result.get('domain', domain)}")
+        if result.get("note"):
+            console.print(f"[dim]{result['note']}[/dim]")
     _handle(_run)
 
 
@@ -864,6 +871,10 @@ def registry_push_info():
 from adhara_engine_cli.commands_ai import register as _register_ai  # noqa: E402
 
 _wait_pipeline = _register_ai(app, site_app, pipeline_app, registry_app, get_client, _handle)
+
+from adhara_engine_cli.setup_wizard import register_setup as _register_setup  # noqa: E402
+
+_register_setup(app, get_client, _handle)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@
         db-migrate db-seed db-reset \
         install cli-install status logs logs-api help \
         sites-status sites-down sites-up sites-restart \
-        token
+        token setup
 
 .DEFAULT_GOAL := help
 
@@ -245,6 +245,11 @@ cli-install: ## Install the CLI tool locally (in venv)
 	@echo ""
 	@echo "CLI installed. Activate with: source cli/.venv/bin/activate"
 	@echo "Then run: adhara-engine --help"
+
+setup: ## Connect this machine to the engine: tenant, workspace, AI token, Claude skills + MCP
+	@command -v adhara-engine >/dev/null 2>&1 || $(MAKE) install
+	@grep -q '^ADHARA_ENGINE_TOKEN=ae_' .env 2>/dev/null || $(MAKE) token
+	@PATH="$$HOME/.local/bin:$$PATH" adhara-engine setup --url http://$(_HOST) --admin-token-file .env $(ARGS)
 
 # ── Monitoring ───────────────────────────────────────────────
 

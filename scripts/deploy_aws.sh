@@ -641,7 +641,7 @@ REMOTE_SCRIPT
 cat > "${WORK_DIR}/start.sh" <<'REMOTE_SCRIPT'
 #!/usr/bin/env bash
 set -euo pipefail
-# Inputs (env): ADHARA_HOST_VALUE, DOMAIN, ACME_EMAIL, MAKE_TARGET,
+# Inputs (env): ADHARA_HOST_VALUE, PUBLIC_IP, DOMAIN, ACME_EMAIL, MAKE_TARGET,
 #               PROFILE_DESC, EXTRA_PROFILES, AUTH_PROFILE
 
 cd ~/projects/adhara_engine
@@ -671,6 +671,18 @@ if [ -n "$DOMAIN" ]; then
   set_env ADHARA_DOMAIN "$DOMAIN"
   set_env ACME_EMAIL "$ACME_EMAIL"
 fi
+
+# Site hostnames: {site}.{workspace}.{tenant}.PLATFORM_DOMAIN.
+# With a domain this needs a wildcard DNS record (*.DOMAIN -> instance IP);
+# without one, sslip.io resolves *.IP.sslip.io to the IP with no DNS setup.
+if [ -n "$DOMAIN" ]; then
+  set_env PLATFORM_DOMAIN "$DOMAIN"
+  if [ -n "$ACME_EMAIL" ]; then set_env SITES_HTTPS true; else set_env SITES_HTTPS false; fi
+else
+  set_env PLATFORM_DOMAIN "${PUBLIC_IP}.sslip.io"
+  set_env SITES_HTTPS false
+fi
+set_env ENGINE_PUBLIC_IP "$PUBLIC_IP"
 
 echo "── Starting Adhara Engine (${PROFILE_DESC}) ──"
 make "$MAKE_TARGET"
@@ -710,6 +722,7 @@ ADHARA_HOST_VALUE="${DOMAIN:-$VM_IP}"
 # A fresh SSH session picks up the docker group membership added above.
 ssh -t "${SSH_OPTS[@]}" "$SSH_TARGET" \
   "ADHARA_HOST_VALUE=$(printf '%q' "$ADHARA_HOST_VALUE") \
+   PUBLIC_IP=$(printf '%q' "$VM_IP") \
    DOMAIN=$(printf '%q' "$DOMAIN") \
    ACME_EMAIL=$(printf '%q' "$ACME_EMAIL") \
    MAKE_TARGET=$(printf '%q' "$MAKE_TARGET") \
@@ -762,3 +775,15 @@ echo ""
 echo -e "  ${DIM}Tear everything down with:${RESET}"
 echo -e "  ${DIM}bash scripts/destroy_aws.sh --name ${VM_NAME} --region ${AWS_REGION}${RESET}"
 echo ""
+
+# ── Account setup (CLI profile, AI token, Claude skills + MCP) ──────
+
+if [ -n "$DOMAIN" ] && [ -n "$ACME_EMAIL" ]; then ENGINE_URL="https://${DOMAIN}"
+elif [ -n "$DOMAIN" ]; then ENGINE_URL="http://${DOMAIN}"
+else ENGINE_URL="http://${VM_IP}"; fi
+ADMIN_TOKEN="$(ssh "${SSH_OPTS[@]}" "$SSH_TARGET" \
+  "grep -m1 '^ADHARA_ENGINE_TOKEN=' ~/projects/adhara_engine/.env" 2>/dev/null | cut -d= -f2- || true)"
+# shellcheck source=lib/account_setup.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/account_setup.sh"
+offer_account_setup "$ENGINE_URL" "$ADMIN_TOKEN" \
+  "adhara-engine setup --url ${ENGINE_URL} --ssh ${SSH_TARGET} --ssh-key ${KEY_FILE}"

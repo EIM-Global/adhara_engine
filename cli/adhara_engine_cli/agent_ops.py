@@ -49,12 +49,16 @@ def site_path(client: EngineClient, site: dict) -> str:
     return str(site.get("id"))
 
 
-def site_url(path: str) -> str | None:
+def site_url(path: str, client: EngineClient | None = None) -> str | None:
+    """Public URL of tenant/workspace/site, using the engine's platform domain."""
     parts = path.split("/")
     if len(parts) != 3:
         return None
     tenant, ws, slug = parts
-    return f"http://{slug}.{ws}.{tenant}.localhost"
+    info = client.engine_info() if client else {}
+    domain = info.get("platform_domain") or "localhost"
+    scheme = "https" if info.get("sites_https") else "http"
+    return f"{scheme}://{slug}.{ws}.{tenant}.{domain}"
 
 
 def files_from_dir(directory: str | Path) -> list[dict]:

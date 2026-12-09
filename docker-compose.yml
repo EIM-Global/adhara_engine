@@ -43,6 +43,10 @@ services:
       # Zitadel legacy (only when --profile zitadel is used)
       - ZITADEL_DOMAIN=${ZITADEL_DOMAIN:-}
       - ZITADEL_ISSUER=${ZITADEL_ISSUER:-}
+      # Site hostnames: {site}.{workspace}.{tenant}.${PLATFORM_DOMAIN}
+      - PLATFORM_DOMAIN=${PLATFORM_DOMAIN:-localhost}
+      - SITES_HTTPS=${SITES_HTTPS:-false}
+      - ENGINE_PUBLIC_IP=${ENGINE_PUBLIC_IP:-}
       - DOCKER_HOST=tcp://docker-socket-proxy:2375
     depends_on:
       db:
@@ -75,6 +79,10 @@ services:
       - OIDC_ISSUER=${OIDC_ISSUER:-http://${ADHARA_HOST:-localhost}:3001}
       - ZITADEL_DOMAIN=${ZITADEL_DOMAIN:-}
       - ZITADEL_ISSUER=${ZITADEL_ISSUER:-}
+      # Site hostnames: {site}.{workspace}.{tenant}.${PLATFORM_DOMAIN}
+      - PLATFORM_DOMAIN=${PLATFORM_DOMAIN:-localhost}
+      - SITES_HTTPS=${SITES_HTTPS:-false}
+      - ENGINE_PUBLIC_IP=${ENGINE_PUBLIC_IP:-}
       - DOCKER_HOST=tcp://docker-socket-proxy:2375
     depends_on:
       db:
