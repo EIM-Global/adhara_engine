@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type { Site, RegistryRepo } from '../api/client';
@@ -7,6 +7,7 @@ import { Plus, ArrowLeft, Rocket, Terminal, GitBranch, Container, Package, Globe
 import clsx from 'clsx';
 import StatusBadge from '../components/StatusBadge';
 import MembersPanel from '../components/MembersPanel';
+import { StoragePanel } from '../components/StoragePanel';
 import { useRegistryHost } from '../hooks/useRegistryHost';
 
 const WORKSPACE_ROLES = [
@@ -15,7 +16,7 @@ const WORKSPACE_ROLES = [
   { value: 'workspace_viewer', label: 'Viewer' },
 ];
 
-type Tab = 'sites' | 'members';
+type Tab = 'sites' | 'storage' | 'members';
 
 function CodeBlock({ children }: { children: string }) {
   return (
@@ -171,7 +172,11 @@ export default function WorkspaceDetail() {
     queryFn: () => api.listSites(workspaceId!),
   });
   const [showCreate, setShowCreate] = useState(false);
-  const [activeTab, setActiveTab] = useState<Tab>('sites');
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    const t = searchParams.get('tab');
+    return t === 'storage' || t === 'members' ? t : 'sites';
+  });
 
   const tenantSlug = tenant?.slug ?? 'my-tenant';
   const workspaceSlug = workspace?.slug ?? 'my-workspace';
@@ -208,6 +213,12 @@ export default function WorkspaceDetail() {
           className={clsx('tab', activeTab === 'sites' && 'active')}
         >
           Sites
+        </button>
+        <button
+          onClick={() => setActiveTab('storage')}
+          className={clsx('tab', activeTab === 'storage' && 'active')}
+        >
+          Storage
         </button>
         <button
           onClick={() => setActiveTab('members')}
@@ -259,6 +270,10 @@ export default function WorkspaceDetail() {
             </div>
           )}
         </>
+      )}
+
+      {activeTab === 'storage' && (
+        <StoragePanel workspaceId={workspaceId!} tenantId={workspace?.tenant_id} />
       )}
 
       {activeTab === 'members' && (

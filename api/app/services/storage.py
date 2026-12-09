@@ -582,9 +582,15 @@ def check(conn: StorageConnection) -> tuple[bool, str]:
 
 def record_check(db: Session, conn: StorageConnection) -> tuple[bool, str]:
     ok, message = check(conn)
-    conn.last_check_at = datetime.now(timezone.utc)
-    conn.last_check_ok = ok
-    conn.last_check_message = message[:1000]
+    # A check is not a settings change: keep updated_at, which tells sites
+    # whether their running container has the connection's current settings.
+    db.query(StorageConnection).filter(StorageConnection.id == conn.id).update({
+        StorageConnection.last_check_at: datetime.now(timezone.utc),
+        StorageConnection.last_check_ok: ok,
+        StorageConnection.last_check_message: message[:1000],
+        StorageConnection.updated_at: StorageConnection.updated_at,
+    }, synchronize_session=False)
     db.commit()
+    db.refresh(conn)
     return ok, message
 

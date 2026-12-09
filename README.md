@@ -693,7 +693,18 @@ platform (Settings → Release cleanup, `adhara-engine retention policy`) or per
 (Releases tab, `site retention`); pin a release to keep it forever. It runs hourly and
 after each deploy, and every view shows what will be cleaned up before it happens.
 
-API details (source uploads, `/apps/{slug}`, rollback, exec, jobs, `/resolve`, token
+**Storage.** Give sites persistent folders and buckets. A workspace (or a whole tenant)
+defines **storage connections** — a Docker volume, a host folder, an S3 or S3-compatible
+bucket (AWS, Cloudflare R2, MinIO, Wasabi, DigitalOcean Spaces, Backblaze B2…) or a Google
+Cloud Storage bucket — and each site **mounts** what it needs: as a folder at a path in the
+container (optionally a sub folder, read-only), or, for buckets, as credentials in env vars
+for the app's S3 / GCS SDK. Credentials are encrypted and tested on save; mounts survive
+deploys, restarts and rollbacks. Manage it in the workspace's and site's **Storage** tabs,
+with `adhara-engine storage …` / `site mount …`, or the MCP storage tools. Mounting buckets
+as folders needs the rclone volume plugin on the engine host (`make storage-plugin`); host
+folders must be under `STORAGE_HOST_ROOTS`.
+
+API details (source uploads, `/apps/{slug}`, rollback, storage, exec, jobs, `/resolve`, token
 scopes) are in [AGENT_GUIDE.md](AGENT_GUIDE.md#ai-native-workflows).
 
 **Safety model.** Every AI action goes through the REST API with the token's
@@ -1017,6 +1028,8 @@ cp .env.example .env
 | `PLATFORM_DOMAIN` | `localhost` | Sites are served at `site.workspace.tenant.PLATFORM_DOMAIN` (needs wildcard DNS unless `localhost` or `*.sslip.io`) |
 | `SITES_HTTPS` | `false` | Let's Encrypt certificates for site hostnames |
 | `ENGINE_PUBLIC_IP` | *(unset)* | Public IP shown in custom-domain DNS records and used to verify them |
+| `STORAGE_HOST_ROOTS` | *(unset)* | Comma-separated host folders that "host folder" storage may use (unset = disabled) |
+| `STORAGE_RCLONE_PLUGIN` | `rclone` | Name of the rclone volume plugin used to mount S3 / GCS buckets as folders |
 | `DOCKER_HOST_SOCKET` | `/var/run/docker.sock` | Docker socket path |
 | `API_BACKEND` | `http://api:8000` | UI → API proxy target |
 
@@ -1043,6 +1056,7 @@ The UI also has its own env file at `ui/.env`:
 | `make restart` | Restart all services |
 | `make clean` | Stop everything and remove volumes (**destructive**) |
 | `make token` | Create a platform-admin API token and save to .env |
+| `make storage-plugin` | Install the rclone volume plugin so S3 / GCS buckets can be mounted as folders |
 
 ### Development
 

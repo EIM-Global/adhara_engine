@@ -276,6 +276,42 @@ class EngineClient:
     def run_platform_retention(self, dry_run: bool = False) -> dict:
         return self._request("POST", "/api/v1/platform/retention/run", json={"dry_run": dry_run})
 
+    # ── Storage ──────────────────────────────────────────────
+
+    def storage_capabilities(self) -> dict:
+        return self._request("GET", "/api/v1/storage/capabilities")
+
+    def list_storage(self, workspace_id: str) -> list:
+        return self._request("GET", f"/api/v1/workspaces/{workspace_id}/storage")
+
+    def create_storage(self, workspace_id: str | None, body: dict, tenant_id: str | None = None) -> dict:
+        if tenant_id:
+            return self._request("POST", f"/api/v1/tenants/{tenant_id}/storage", json=body, timeout=60)
+        return self._request("POST", f"/api/v1/workspaces/{workspace_id}/storage", json=body, timeout=60)
+
+    def get_storage(self, storage_id: str) -> dict:
+        return self._request("GET", f"/api/v1/storage/{storage_id}")
+
+    def update_storage(self, storage_id: str, body: dict) -> dict:
+        return self._request("PATCH", f"/api/v1/storage/{storage_id}", json=body, timeout=60)
+
+    def delete_storage(self, storage_id: str, delete_data: bool = False) -> dict:
+        return self._request("DELETE", f"/api/v1/storage/{storage_id}",
+                             params={"delete_data": "true"} if delete_data else None)
+
+    def check_storage(self, storage_id: str) -> dict:
+        return self._request("POST", f"/api/v1/storage/{storage_id}/check", timeout=60)
+
+    def list_mounts(self, site_id: str) -> list:
+        return self._request("GET", f"/api/v1/sites/{site_id}/mounts")
+
+    def add_mount(self, site_id: str, body: dict) -> dict:
+        return self._request("POST", f"/api/v1/sites/{site_id}/mounts", json=body, timeout=300)
+
+    def remove_mount(self, site_id: str, mount_id: str, restart: bool = False) -> dict:
+        return self._request("DELETE", f"/api/v1/sites/{site_id}/mounts/{mount_id}",
+                             params={"restart": "true"} if restart else None, timeout=300)
+
     def exec_in_site(self, site_id: str, command: list[str] | str, *, timeout: int = 30,
                      workdir: str | None = None, user: str | None = None) -> dict:
         body = {"command": command, "timeout": timeout}

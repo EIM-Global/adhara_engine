@@ -575,6 +575,90 @@ export async function getEngineInfo(): Promise<EngineInfo | null> {
 
 // ── API ──────────────────────────────────────────────────────
 
+// ── Storage ──────────────────────────────────────────────────
+
+export type StorageKind = 'volume' | 'host_path' | 's3' | 'gcs';
+export type MountMode = 'mount' | 'env';
+
+export interface StorageCapabilities {
+  kinds: Record<StorageKind, { available: boolean; modes: MountMode[]; roots?: string[]; admin_only?: boolean; providers?: string[] }>;
+  bucket_mounts: { installed: boolean; enabled: boolean; name?: string; driver?: string; error?: string };
+  plugin_install: string;
+  cache_modes: string[];
+  host_roots_setting: string;
+  plugin_alias: string;
+}
+
+export interface StorageMountRef {
+  site_id: string;
+  site: string;
+  mount_id: string;
+  mode: MountMode;
+  mount_path: string | null;
+  env_prefix: string | null;
+}
+
+export interface StorageConnection {
+  id: string;
+  name: string;
+  kind: StorageKind;
+  scope: 'workspace' | 'tenant';
+  inherited: boolean;
+  tenant_id: string;
+  workspace_id: string | null;
+  description: string | null;
+  location: string;
+  config: Record<string, string>;
+  has_credentials: boolean;
+  credentials_hint: string | null;
+  last_check: { at: string | null; ok: boolean | null; message: string | null };
+  mounts: StorageMountRef[];
+  created_by: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface StorageConnectionInput {
+  name?: string;
+  kind?: StorageKind;
+  description?: string;
+  config?: Record<string, string>;
+  credentials?: Record<string, string>;
+  check?: boolean;
+}
+
+export interface RestartOutcome {
+  restarted: boolean;
+  version?: number;
+  message: string;
+}
+
+export interface SiteMount {
+  id: string;
+  storage: { id: string; name: string; kind: StorageKind; location: string; scope: 'workspace' | 'tenant' };
+  mode: MountMode;
+  mount_path: string | null;
+  sub_path: string;
+  read_only: boolean;
+  env_prefix: string;
+  standard_env: boolean;
+  env_vars: string[];
+  applied: boolean;
+  created_at: string | null;
+  restart?: RestartOutcome;
+}
+
+export interface SiteMountInput {
+  storage: string;
+  mode: MountMode;
+  mount_path?: string;
+  sub_path?: string;
+  read_only?: boolean;
+  env_prefix?: string;
+  standard_env?: boolean;
+  restart?: boolean;
+}
+
 export const api = {
   // All Sites (sidebar)
   listAllSites: () => request<SiteSummary[]>('GET', '/sites'),
@@ -758,6 +842,24 @@ export const api = {
   getServiceLogs: (name: string, tail = 200) =>
     request<{ service: string; lines: string[] }>('GET', `/services/${name}/logs?tail=${tail}`),
   restartService: (name: string) => request<{ status: string }>('POST', `/services/${name}/restart`),
+
+  // Storage
+  storageCapabilities: () => request<StorageCapabilities>('GET', '/storage/capabilities'),
+  listWorkspaceStorage: (workspaceId: string) =>
+    request<StorageConnection[]>('GET', `/workspaces/${workspaceId}/storage`),
+  createWorkspaceStorage: (workspaceId: string, data: StorageConnectionInput) =>
+    request<StorageConnection>('POST', `/workspaces/${workspaceId}/storage`, data),
+  createTenantStorage: (tenantId: string, data: StorageConnectionInput) =>
+    request<StorageConnection>('POST', `/tenants/${tenantId}/storage`, data),
+  updateStorage: (id: string, data: StorageConnectionInput) =>
+    request<StorageConnection>('PATCH', `/storage/${id}`, data),
+  deleteStorage: (id: string, deleteData = false) =>
+    request<{ status: string; name: string; data_deleted: boolean }>('DELETE', `/storage/${id}${deleteData ? '?delete_data=true' : ''}`),
+  checkStorage: (id: string) => request<{ ok: boolean; message: string }>('POST', `/storage/${id}/check`),
+  listSiteMounts: (siteId: string) => request<SiteMount[]>('GET', `/sites/${siteId}/mounts`),
+  addSiteMount: (siteId: string, data: SiteMountInput) => request<SiteMount>('POST', `/sites/${siteId}/mounts`, data),
+  removeSiteMount: (siteId: string, mountId: string, restart = false) =>
+    request<{ status: string; restart?: RestartOutcome }>('DELETE', `/sites/${siteId}/mounts/${mountId}${restart ? '?restart=true' : ''}`),
 
   // Health check
   health: () => fetch('/health').then(r => r.json()),

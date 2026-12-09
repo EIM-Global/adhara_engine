@@ -54,6 +54,7 @@ import StatusBadge from '../components/StatusBadge';
 import { useRegistryHost } from '../hooks/useRegistryHost';
 import { siteUrlFor, useEngineInfo } from '../hooks/useEngineInfo';
 import { ReleasesPanel, RollbackDialog } from '../components/ReleasesPanel';
+import { SiteStoragePanel } from '../components/SiteStoragePanel';
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -103,6 +104,7 @@ type TabId =
   | 'notifications'
   | 'previews'
   | 'deployments'
+  | 'storage'
   | 'logs'
   | 'members';
 
@@ -182,6 +184,7 @@ export default function SiteDetail() {
     { id: 'env', label: 'Env Vars' },
     { id: 'domains', label: 'Domains' },
     { id: 'health', label: 'Health' },
+    { id: 'storage', label: 'Storage' },
     { id: 'services', label: 'Linked Services' },
     { id: 'notifications', label: 'Notifications' },
     { id: 'previews', label: 'Previews' },
@@ -280,6 +283,14 @@ export default function SiteDetail() {
       {activeTab === 'env' && <EnvTab siteId={siteId!} />}
       {activeTab === 'domains' && <DomainsTab siteId={siteId!} site={site} />}
       {activeTab === 'health' && <HealthTab siteId={siteId!} />}
+      {activeTab === 'storage' && (
+        <SiteStoragePanel
+          siteId={siteId!}
+          workspaceId={site?.workspace_id}
+          tenantId={site?.tenant_id}
+          running={liveStatus === 'running'}
+        />
+      )}
       {activeTab === 'services' && <LinkedServicesTab siteId={siteId!} />}
       {activeTab === 'notifications' && <NotificationsTab siteId={siteId!} />}
       {activeTab === 'previews' && <PreviewsTab siteId={siteId!} />}

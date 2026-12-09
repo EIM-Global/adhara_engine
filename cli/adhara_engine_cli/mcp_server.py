@@ -20,6 +20,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from adhara_engine_cli import agent_ops, config
+from adhara_engine_cli.commands_storage import connection_body, find_mount, storage_ref
 from adhara_engine_cli.client import JOB_TERMINAL, EngineAPIError, EngineClient
 
 Runtime = Literal["python", "node", "static", "shell"]
@@ -39,6 +40,11 @@ Typical flows:
   health-checked: a new version that doesn't come up is swapped back out automatically.
 - Old releases are cleaned up by a retention policy (get_cleanup_policy / set_cleanup_policy;
   pin_release keeps one forever). A cleaned-up release can't be rolled back to.
+- Storage: list_storage shows a workspace's volumes, host folders and S3/GCS buckets;
+  add_storage creates one (check_storage tests it). mount_storage attaches it to a site as a
+  folder (mode "mount") or, for buckets, as credentials in env vars (mode "env"; the app uses
+  the S3/GCS SDK). Files written outside a mounted folder are lost when the container is
+  replaced, so give apps that keep data a volume. Mounts apply on restart (restart=True).
 - Custom domains: add_domain returns DNS records for the user to create; verify_domain
   checks them. Each site also has a platform hostname (see below).
 - Debug: get_site (status, current deployment), get_logs, get_pipeline, exec_in_site.
@@ -319,6 +325,141 @@ def build_server(base_url: str | None = None, token: str | None = None,
         """Delete this workspace's stored login for a registry (tenant-wide logins are untouched)."""
         ws = agent_ops.workspace_ref(client, ws_ref(workspace))
         return client.delete_registry_credential(registry, workspace_id=str(ws["id"]))
+
+    # ── Storage ──────────────────────────────────────────────
+
+    def _storage(ref: str, workspace: str | None) -> dict:
+        if "/" not in ref and not agent_ops._is_uuid(ref):
+            ref = f"{ws_ref(workspace)}/{ref}"
+        return storage_ref(client, ref)
+
+    @tool(read=True, title="List storage")
+    def list_storage(workspace: str | None = None) -> dict:
+        """Storage connections this workspace's sites can mount (its own and tenant-wide):
+        Docker volumes, host folders, S3 and GCS buckets, with their last check and which
+        sites use them. Also says whether buckets can be mounted as folders on this engine."""
+        ws = agent_ops.workspace_ref(client, ws_ref(workspace))
+        caps = client.storage_capabilities()
+        return {
+            "connections": client.list_storage(str(ws["id"])),
+            "bucket_folder_mounts": bool(caps["bucket_mounts"].get("enabled")),
+            "host_folders_allowed": caps["kinds"]["host_path"].get("roots") or [],
+        }
+
+    @tool(title="Add storage connection")
+    def add_storage(
+        name: str,
+        kind: Literal["volume", "host_path", "s3", "gcs"],
+        workspace: str | None = None,
+        bucket: str | None = None,
+        prefix: str | None = None,
+        provider: str | None = None,
+        endpoint: str | None = None,
+        region: str | None = None,
+        access_key_id: str | None = None,
+        secret_access_key: str | None = None,
+        service_account_json: str | None = None,
+        path: str | None = None,
+        description: str | None = None,
+        tenant_wide: bool = False,
+    ) -> dict:
+        """Create a storage connection, then test it.
+        - volume: persistent Docker volume (nothing else needed). Use for app data.
+        - host_path: an existing folder on the engine host (path; platform admins only).
+        - s3: bucket (+ region, or endpoint+provider for R2/MinIO/Wasabi/…: provider is one of
+          AWS, Cloudflare, Minio, Wasabi, DigitalOcean, Backblaze, GCS, Ceph, Other);
+          access_key_id+secret_access_key, or neither to use the host's IAM role.
+        - gcs: bucket + service_account_json (the key file's contents), or none for the host's identity.
+        Only use credentials the user gave you for this; never echo secrets back."""
+        ws = agent_ops.workspace_ref(client, ws_ref(workspace))
+        body = connection_body(kind, path=path, bucket=bucket, prefix=prefix, provider=provider,
+                               endpoint=endpoint, region=region, access_key_id=access_key_id,
+                               secret_access_key=secret_access_key, service_account_json=service_account_json)
+        body.update({"name": name, "kind": kind, "description": description})
+        return client.create_storage(str(ws["id"]), body, tenant_id=ws["tenant_id"] if tenant_wide else None)
+
+    @tool(idempotent=True, title="Update storage connection")
+    def update_storage(
+        storage: str,
+        workspace: str | None = None,
+        bucket: str | None = None,
+        prefix: str | None = None,
+        provider: str | None = None,
+        endpoint: str | None = None,
+        region: str | None = None,
+        cache_mode: Literal["off", "minimal", "writes", "full"] | None = None,
+        access_key_id: str | None = None,
+        secret_access_key: str | None = None,
+        service_account_json: str | None = None,
+        use_host_credentials: bool = False,
+        description: str | None = None,
+    ) -> dict:
+        """Change a connection (by name in the workspace, tenant/workspace/name or id). Only
+        the fields given change; credentials are kept unless new ones are given or
+        use_host_credentials=True. Sites using it pick the change up when restarted."""
+        conn = _storage(storage, workspace)
+        body = connection_body(conn["kind"], bucket=bucket, prefix=prefix, provider=provider, endpoint=endpoint,
+                               region=region, cache_mode=cache_mode, access_key_id=access_key_id,
+                               secret_access_key=secret_access_key, service_account_json=service_account_json,
+                               host_credentials=use_host_credentials)
+        if description is not None:
+            body["description"] = description
+        return client.update_storage(conn["id"], body)
+
+    @tool(read=True, title="Check storage")
+    def check_storage(storage: str, workspace: str | None = None) -> dict:
+        """Test that the engine can reach a storage connection with its credentials."""
+        return client.check_storage(_storage(storage, workspace)["id"])
+
+    @tool(destructive=True, title="Remove storage connection")
+    def remove_storage(storage: str, workspace: str | None = None, delete_data: bool = False) -> dict:
+        """Remove a connection that no site mounts. Buckets and host folders are not touched;
+        delete_data=True also deletes a volume's files permanently — only when the user asked."""
+        return client.delete_storage(_storage(storage, workspace)["id"], delete_data=delete_data)
+
+    @tool(read=True, title="List site storage")
+    def list_mounts(site: str) -> list[dict]:
+        """Storage mounted on a site, the env vars the app gets for each, and whether the
+        running container has it yet (applied)."""
+        s = agent_ops.site_ref(client, site)
+        return client.list_mounts(s["id"])
+
+    @tool(title="Mount storage on site")
+    def mount_storage(
+        site: str,
+        storage: str,
+        mount_path: str | None = None,
+        mode: Literal["mount", "env"] = "mount",
+        sub_path: str = "",
+        read_only: bool = False,
+        env_prefix: str | None = None,
+        standard_env: bool = True,
+        restart: bool = True,
+    ) -> dict:
+        """Attach storage (name in the site's workspace, or id) to a site.
+        mode "mount": files at mount_path in the container (default /mnt/<name>); sub_path
+        uses one folder of the storage (give each site its own when sharing). Buckets need
+        the engine's rclone plugin for this (list_storage says).
+        mode "env" (buckets only): <PREFIX>_BUCKET, _ACCESS_KEY_ID, … env vars, plus the
+        standard AWS_* / GOOGLE_APPLICATION_CREDENTIALS when standard_env.
+        restart=True restarts the site now (health-checked) so the app sees it."""
+        s = agent_ops.site_ref(client, site)
+        body = {"storage": storage, "mode": mode, "sub_path": sub_path, "read_only": read_only,
+                "env_prefix": env_prefix, "standard_env": standard_env and mode == "env", "restart": restart}
+        if mode == "mount":
+            name = client.get_storage(storage)["name"] if agent_ops._is_uuid(storage) else storage
+            body["mount_path"] = mount_path or f"/mnt/{name}"
+        return client.add_mount(s["id"], body)
+
+    @tool(destructive=True, title="Unmount storage from site")
+    def unmount_storage(site: str, mount: str, restart: bool = True) -> dict:
+        """Detach storage from a site (by mount path, env prefix, storage name or mount id).
+        The data is kept. restart=True applies it now."""
+        s = agent_ops.site_ref(client, site)
+        m = find_mount(client.list_mounts(s["id"]), mount)
+        res = client.remove_mount(s["id"], m["id"], restart=restart)
+        res["removed"] = {"storage": m["storage"]["name"], "mount_path": m["mount_path"], "env_prefix": m["env_prefix"]}
+        return res
 
     @tool(title="Push source to existing site")
     def push_source(site: str, files: list[dict], runtime: Runtime | None = None,

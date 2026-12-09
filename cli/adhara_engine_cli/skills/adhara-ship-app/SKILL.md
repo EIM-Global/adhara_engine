@@ -22,6 +22,10 @@ One call creates-or-updates the site and deploys it: MCP `deploy_app`, or
   - `static` — nginx serving the files (SPA fallback to `index.html`); no start command.
   - `shell` — alpine with bash/curl/jq; default `sh main.sh` or `sh run.sh`.
 - Prefer the standard library or few dependencies; builds are faster.
+- Keeping data (uploads, a SQLite file)? Only mounted folders survive redeploys: after the
+  first deploy, `mount_storage` a volume (`list_storage`/`add_storage` kind `volume`) at e.g.
+  `/app/data`, and have the app read the path from `$STORAGE_<NAME>_PATH`. For S3/GCS buckets
+  use mode `env` and the SDK (`AWS_*` / `GOOGLE_APPLICATION_CREDENTIALS` are set for you).
 - No secrets in files. Pass config with `env` (`deploy_app`) / `-e KEY=V` (CLI) or `set_env`.
 
 ## 2. Deploy

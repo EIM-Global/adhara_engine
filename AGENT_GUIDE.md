@@ -441,6 +441,48 @@ shared with a kept release (restarts reuse the image) is not deleted.
 - Registry cleanup uses `REGISTRY_API_URL` (default `http://registry:5000`) and
   `REGISTRY_USERNAME` / `REGISTRY_PASSWORD` when the registry requires a login.
 
+### Storage (volumes, host folders, S3, GCS)
+
+A **storage connection** belongs to a workspace (or, created under the tenant, to every
+workspace of it). Sites **mount** connections.
+
+| Kind | Config | Credentials |
+|---|---|---|
+| `volume` | — (Docker volume `ae-storage-<id>`, created on first use) | — |
+| `host_path` | `path`, inside `STORAGE_HOST_ROOTS` (platform admins only) | — |
+| `s3` | `bucket`, `prefix`, `region`, `endpoint`, `provider` (AWS, Cloudflare, Minio, Wasabi, DigitalOcean, Backblaze, GCS, Ceph, Other), `cache_mode` | `access_key_id` + `secret_access_key`, or none = the host's IAM role |
+| `gcs` | `bucket`, `prefix`, `project_number`, `cache_mode` | `service_account_json`, or none = the host's identity |
+
+- `GET /storage/capabilities` — kinds available here, allowed host folders, and whether
+  the rclone plugin (bucket folder mounts) is installed.
+- `GET/POST /workspaces/{id}/storage`, `GET/POST /tenants/{id}/storage` — list (a workspace
+  also sees tenant-wide ones, `inherited: true`) / create `{"name", "kind", "config",
+  "credentials", "check": true}`. Needs `workspace:update` / `tenant:update`.
+- `GET/PATCH/DELETE /storage/{id}` — `PATCH` merges `config`, replaces `credentials`
+  (`{}` = forget them). `DELETE` refuses (409) while a site mounts it;
+  `?delete_data=true` also deletes a volume. Buckets and host folders are never touched.
+- `POST /storage/{id}/check` — lists the bucket / checks the volume or folder.
+- `GET /sites/{id}/mounts` — each mount with `env_vars` and `applied` (false until the
+  site restarts or deploys).
+- `POST /sites/{id}/mounts` `{"storage": "<name or id>", "mode": "mount"|"env",
+  "mount_path": "/app/data", "sub_path": "", "read_only": false, "env_prefix": null,
+  "standard_env": false, "restart": false}` — `site:update` (+ `site:restart` with `restart`).
+  `DELETE /sites/{id}/mounts/{mount_id}?restart=true` detaches it; data is kept.
+
+Mode `mount` puts files at `mount_path` (not under `/proc`, `/etc`, `/usr`, …) and sets
+`<PREFIX>_PATH`. Volumes use Docker's volume sub path; host folders are bind mounts; buckets
+use the rclone volume plugin (`make storage-plugin` / `scripts/install-storage-plugin.sh`
+on the engine host; without it bucket mounts are refused with 422). Mode `env` (buckets
+only) sets `<PREFIX>_BUCKET`, `_PREFIX`, and for S3 `_PROVIDER`, `_REGION`, `_ENDPOINT`,
+`_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, for GCS `_CREDENTIALS_FILE` (a read-only key file at
+`/run/adhara/storage/…`) and `_PROJECT_NUMBER`; `standard_env` also sets `AWS_*` /
+`GOOGLE_APPLICATION_CREDENTIALS`. `<PREFIX>` defaults to `STORAGE_<NAME>`. The site's own
+env vars win over these.
+
+Storage problems (missing plugin, a host folder no longer allowed) fail the deploy before
+the running release is stopped. Rollbacks keep today's mounts. Preview deployments and
+jobs get no mounts.
+
 ### Exec
 
 `POST /sites/{site_id}/exec` with `{"command": ["ls", "-la"] | "sh string", "timeout": 30,
@@ -489,7 +531,8 @@ MCP tools: `engine_overview`, `list_sites`, `get_site`, `get_logs`, `get_pipelin
 `list_registry_logins`, `deploy_app` (files or image), `push_source`, `set_registry_login`,
 `remove_registry_login`, `create_site`, `deploy_site`, `list_releases`, `rollback_site`
 (`preview_only`, `restore_env`), `get_cleanup_policy`, `set_cleanup_policy`, `cleanup_releases`,
-`pin_release`, `restart_site`,
+`pin_release`, `list_storage`, `add_storage`, `update_storage`, `check_storage`,
+`remove_storage`, `list_mounts`, `mount_storage`, `unmount_storage`, `restart_site`,
 `stop_site`, `set_env`, `exec_in_site`, `run_program`, `cancel_job`, `list_domains`,
 `add_domain`, `verify_domain`, `remove_domain`. Tools that take `workspace` default to the
 profile's default workspace.
@@ -511,6 +554,16 @@ adhara-engine site cleanup acme/tools/hello [--dry-run]      # clean up old rele
 adhara-engine site pin acme/tools/hello 12 [--unpin]           # never clean up v12
 adhara-engine retention policy [--set keep_daily=14] [--reset]   # platform default
 adhara-engine retention run [--dry-run]                       # all sites
+adhara-engine storage capabilities                         # kinds, host folders, bucket plugin
+adhara-engine storage list acme/tools
+adhara-engine storage add acme/tools data --kind volume
+adhara-engine storage add acme/tools media --kind s3 --bucket acme-media --region eu-west-1 --access-key-id AKIA…   # secret: prompt / $AWS_SECRET_ACCESS_KEY / --secret-access-key -
+adhara-engine storage add acme/tools assets --kind gcs --bucket acme-assets --key-file sa.json
+adhara-engine storage check acme/tools/media ; adhara-engine storage update acme/tools/media --cache-mode full
+adhara-engine site mount acme/tools/hello data --at /app/data --sub-path hello --restart
+adhara-engine site mount acme/tools/hello media --env --restart     # bucket credentials as env vars
+adhara-engine site mounts acme/tools/hello ; adhara-engine site unmount acme/tools/hello /app/data --restart
+adhara-engine storage remove acme/tools/data [--delete-data]
 adhara-engine site exec acme/tools/hello -- ls -la /app   # exits with the command's code
 adhara-engine run acme/tools -d ./script -r python -- python main.py
 adhara-engine run acme/tools -i alpine:3.20 --no-network -- sh -c 'echo hi'

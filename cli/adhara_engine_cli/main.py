@@ -872,6 +872,10 @@ from adhara_engine_cli.commands_ai import register as _register_ai  # noqa: E402
 
 _wait_pipeline = _register_ai(app, site_app, pipeline_app, registry_app, get_client, _handle)
 
+from adhara_engine_cli.commands_storage import register as _register_storage  # noqa: E402
+
+_register_storage(app, site_app, get_client, _handle)
+
 from adhara_engine_cli.setup_wizard import register_setup as _register_setup  # noqa: E402
 
 _register_setup(app, get_client, _handle)

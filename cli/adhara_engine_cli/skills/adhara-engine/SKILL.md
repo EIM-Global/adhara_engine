@@ -44,6 +44,8 @@ MCP tools that take `workspace` use it when you leave it out.
 | Restart current image (no rebuild) | `restart_site` | `site restart T/W/S` |
 | Release history | `list_releases` | `site releases T/W/S` |
 | Old releases / disk use | `get_cleanup_policy`, `set_cleanup_policy`, `cleanup_releases` (dry run first) | `site retention T/W/S`, `site cleanup T/W/S --dry-run`, `retention policy` |
+| Persistent files / buckets for a site | `list_storage` → `add_storage` (if needed) → `mount_storage` | `storage list T/W`, `storage add T/W NAME --kind …`, `site mount T/W/S NAME --at /path --restart` |
+| What storage a site has | `list_mounts` | `site mounts T/W/S` |
 | Keep a known-good version forever | `pin_release` | `site pin T/W/S N` |
 | Undo a bad release | `rollback_site` (`preview_only=True` first) | `site rollback T/W/S [--version N] [--keep-env]` |
 | Set env vars | `set_env` (restarts) | `env set T/W/S KEY VALUE` then `site restart` |
@@ -63,6 +65,12 @@ MCP tools return a stage-by-stage summary with the failing stage's log tail.
   stopping or deleting sites, rolling back production, revealing secret values
   (`get_env` with `reveal`), creating tokens, cleaning up releases or tightening the
   cleanup policy (cleaned-up releases can't be rolled back to — show the dry run first).
+- Storage: files written in a container outside a mounted folder are lost when it is
+  replaced, so mount a volume for app data. Only store bucket keys the user gave you for
+  that purpose and never repeat them. `remove_storage` with `delete_data` and unmounting
+  storage from a production site need the user's go-ahead.
+  The `agent` token preset can mount existing storage but not create connections
+  (that needs `workspace:update`).
 - Registry credentials: only store ones the user gave you for that purpose (ideally a
   read-only pull token), never repeat them back, and prefer that the user runs
   `adhara-engine registry login` themselves. The `agent` token preset can use stored
