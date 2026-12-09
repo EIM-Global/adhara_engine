@@ -20,7 +20,7 @@ type Tab = 'sites' | 'storage' | 'members';
 
 function CodeBlock({ children }: { children: string }) {
   return (
-    <pre className="bg-gray-900 text-green-400 font-mono text-xs rounded p-3 overflow-x-auto whitespace-pre">
+    <pre className="bg-gray-950 text-gray-200 ring-1 ring-white/5 font-mono text-xs rounded p-3 overflow-x-auto whitespace-pre">
       {children}
     </pre>
   );
@@ -42,10 +42,10 @@ function DeployGuide({ tenantSlug, workspaceSlug }: { tenantSlug: string; worksp
   ];
 
   return (
-    <div className="bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border border-blue-200 dark:border-blue-800/50 rounded-lg p-6 mb-6">
+    <div className="bg-gradient-to-br from-accent-50 to-accent-50 dark:from-accent-900/20 dark:to-accent-900/20 border border-accent-200 dark:border-accent-800/50 rounded-lg p-6 mb-6">
       <div className="flex items-center gap-3 mb-5">
-        <div className="bg-blue-600 rounded-lg p-2">
-          <Rocket className="w-5 h-5 text-white" />
+        <div className="icon-box-accent">
+          <Rocket className="w-5 h-5" />
         </div>
         <div>
           <h3 className="text-heading">Deploy Your First Site</h3>
@@ -143,7 +143,7 @@ adhara-engine site deploy ${slugPath}/my-app`}</CodeBlock>
 function Step({ n, title, children }: { n: number; title: string; children?: React.ReactNode }) {
   return (
     <div className="flex items-start gap-3">
-      <div className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400 text-xs font-bold shrink-0 mt-0.5">
+      <div className="flex items-center justify-center w-6 h-6 rounded-full bg-accent-100 text-accent-700 dark:bg-accent-900/40 dark:text-accent-400 text-xs font-bold shrink-0 mt-0.5">
         {n}
       </div>
       <div className="flex-1">
@@ -190,7 +190,7 @@ export default function WorkspaceDetail() {
 
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-heading text-2xl">{workspace?.name ?? '...'}</h1>
+          <h1 className="page-title">{workspace?.name ?? '...'}</h1>
           <p className="text-sm text-muted">{workspace?.slug}</p>
           {workspace?.adhara_api_url && (
             <p className="text-xs text-faint mt-1">Adhara API: {workspace.adhara_api_url}</p>
@@ -199,7 +199,7 @@ export default function WorkspaceDetail() {
         {activeTab === 'sites' && (
           <button
             onClick={() => setShowCreate(!showCreate)}
-            className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 active:bg-blue-800"
+            className="btn-primary flex items-center gap-2 px-4 py-2 text-sm"
           >
             <Plus className="w-4 h-4" /> New Site
           </button>
@@ -411,13 +411,13 @@ function CreateSiteForm({ workspaceId, onDone }: { workspaceId: string; onDone: 
               className={clsx(
                 'p-4 rounded-lg border-2 text-left transition-all',
                 sourceType === opt.value
-                  ? 'border-blue-500 bg-blue-600/10 dark:bg-blue-500/15 ring-2 ring-blue-500/20'
+                  ? 'border-accent-500 bg-accent-600/10 dark:bg-accent-500/15 ring-2 ring-accent-500/20'
                   : 'border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-800/50 hover:border-gray-300 dark:hover:border-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
               )}
             >
               <div className="flex items-center gap-2 mb-1.5">
-                <opt.icon className={clsx('w-4 h-4', sourceType === opt.value ? 'text-blue-500 dark:text-blue-400' : 'text-gray-500 dark:text-gray-400')} />
-                <span className={clsx('text-sm font-semibold', sourceType === opt.value ? 'text-blue-700 dark:text-blue-300' : 'text-gray-800 dark:text-gray-200')}>{opt.label}</span>
+                <opt.icon className={clsx('w-4 h-4', sourceType === opt.value ? 'text-accent-700 dark:text-accent-400' : 'text-gray-500 dark:text-gray-400')} />
+                <span className={clsx('text-sm font-semibold', sourceType === opt.value ? 'text-accent-700 dark:text-accent-300' : 'text-gray-800 dark:text-gray-200')}>{opt.label}</span>
               </div>
               <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-tight">{opt.desc}</p>
             </button>
@@ -585,7 +585,7 @@ function CreateSiteForm({ workspaceId, onDone }: { workspaceId: string; onDone: 
 
       {/* Error message */}
       {mut.isError && (
-        <p className="text-sm text-red-600 dark:text-red-400 mb-3">
+        <p className="text-sm text-danger-700 dark:text-danger-400 mb-3">
           {(mut.error as Error)?.message ?? 'Failed to create site'}
         </p>
       )}
@@ -595,7 +595,7 @@ function CreateSiteForm({ workspaceId, onDone }: { workspaceId: string; onDone: 
         <button
           onClick={() => mut.mutate()}
           disabled={!canCreate || mut.isPending}
-          className="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50"
+          className="btn-primary px-4 py-1.5 text-sm"
         >
           {mut.isPending ? 'Creating...' : 'Create'}
         </button>

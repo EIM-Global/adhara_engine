@@ -24,10 +24,10 @@ import { inputCls, KIND_INFO } from '../lib/storage';
 export function KindIcon({ kind, className }: { kind: StorageKind; className?: string }) {
   const Icon = KIND_INFO[kind]?.icon ?? FolderOpen;
   const color = {
-    volume: 'text-blue-500',
-    host_path: 'text-purple-500',
-    s3: 'text-amber-500',
-    gcs: 'text-green-600',
+    volume: 'text-accent-700 dark:text-accent-400',
+    host_path: 'text-accent-700 dark:text-accent-400',
+    s3: 'text-warning-700 dark:text-warning-400',
+    gcs: 'text-success-700 dark:text-success-400',
   }[kind];
   return <Icon className={clsx('w-4 h-4 shrink-0', color, className)} />;
 }
@@ -36,11 +36,11 @@ export function CheckBadge({ conn }: { conn: StorageConnection }) {
   const { ok, message } = conn.last_check;
   if (ok === null || ok === undefined) return <span className="text-xs text-faint">not tested</span>;
   return ok ? (
-    <span className="inline-flex items-center gap-1 text-xs text-green-700 dark:text-green-400" title={message ?? ''}>
+    <span className="inline-flex items-center gap-1 text-xs text-success-700 dark:text-success-400" title={message ?? ''}>
       <CheckCircle className="w-3.5 h-3.5" /> OK
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 text-xs text-red-600 dark:text-red-400" title={message ?? ''}>
+    <span className="inline-flex items-center gap-1 text-xs text-danger-700 dark:text-danger-400" title={message ?? ''}>
       <XCircle className="w-3.5 h-3.5" /> Failed
     </span>
   );
@@ -177,14 +177,14 @@ export function ConnectionForm({
                   setKind(k);
                   if (!name) setName(k === 'volume' ? 'data' : k === 'host_path' ? 'shared' : '');
                 }}
-                className="text-left border dark:border-gray-700 rounded-lg p-4 hover:border-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-900/10 disabled:opacity-50 disabled:hover:border-gray-200 disabled:cursor-not-allowed"
+                className="text-left border dark:border-gray-700 rounded-lg p-4 hover:border-accent-400 hover:bg-accent-50/50 dark:hover:bg-accent-900/10 disabled:opacity-50 disabled:hover:border-gray-200 disabled:cursor-not-allowed"
               >
                 <div className="flex items-center gap-2 font-medium text-heading">
                   <KindIcon kind={k} /> {KIND_INFO[k].label}
                 </div>
                 <p className="text-xs text-muted mt-1">{KIND_INFO[k].help}</p>
                 {!available && k === 'host_path' && (
-                  <p className="text-[11px] text-amber-600 mt-2">
+                  <p className="text-[11px] text-warning-700 mt-2 dark:text-warning-400">
                     Disabled: set {caps?.host_roots_setting ?? 'STORAGE_HOST_ROOTS'} in the engine’s .env to allow host folders.
                   </p>
                 )}
@@ -273,15 +273,15 @@ export function ConnectionForm({
                   className={clsx(
                     'px-3 py-1.5 rounded-full text-xs border',
                     preset === x.id
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'dark:border-gray-600 text-body hover:border-blue-400',
+                      ? 'bg-accent-solid text-on-accent border-accent-solid'
+                      : 'dark:border-gray-600 text-body hover:border-accent-400',
                   )}
                 >
                   {x.label}
                 </button>
               ))}
             </div>
-            {p?.hint && <span className="block text-[11px] text-amber-600 mt-1">{p.hint}</span>}
+            {p?.hint && <span className="block text-[11px] text-warning-700 mt-1 dark:text-warning-400">{p.hint}</span>}
           </Field>
           <div className="grid sm:grid-cols-3 gap-4">
             <Field label="Bucket">
@@ -379,7 +379,7 @@ export function ConnectionForm({
       )}
 
       {error && (
-        <p className="text-sm text-red-600 dark:text-red-400 flex items-start gap-1.5">
+        <p className="text-sm text-danger-700 dark:text-danger-400 flex items-start gap-1.5">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" /> {error}
         </p>
       )}
@@ -388,7 +388,7 @@ export function ConnectionForm({
         <button
           type="submit"
           disabled={save.isPending}
-          className="flex items-center gap-1.5 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50"
+          className="btn-primary flex items-center gap-1.5 px-4 py-2 text-sm"
         >
           {save.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
           {editing ? 'Save' : isBucket ? 'Save and test' : 'Add storage'}
@@ -403,7 +403,7 @@ export function ConnectionForm({
 export function BucketMountNotice({ caps }: { caps?: StorageCapabilities }) {
   if (!caps || caps.bucket_mounts.enabled) return null;
   return (
-    <div className="text-xs rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300 px-3 py-2">
+    <div className="text-xs rounded-lg border border-warning-200 dark:border-warning-800 bg-warning-50 dark:bg-warning-900/20 text-warning-800 dark:text-warning-300 px-3 py-2">
       Buckets can be given to apps as credentials (env vars). To mount them as folders, install the rclone
       volume plugin on the engine host: <code>make storage-plugin</code> (or <code>{caps.plugin_install}</code>).
     </div>
@@ -438,7 +438,7 @@ export function StoragePanel({ workspaceId, tenantId }: { workspaceId: string; t
         {!adding && (
           <button
             onClick={() => { setAdding(true); setEditing(null); }}
-            className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 shrink-0"
+            className="btn-primary flex items-center gap-2 px-4 py-2 text-sm shrink-0"
           >
             <Plus className="w-4 h-4" /> Add storage
           </button>
@@ -523,7 +523,7 @@ export function StoragePanel({ workspaceId, tenantId }: { workspaceId: string; t
                     <td className="px-4 py-3">
                       <CheckBadge conn={c} />
                       {c.last_check.ok === false && (
-                        <p className="text-[11px] text-red-600 dark:text-red-400 max-w-xs">{c.last_check.message}</p>
+                        <p className="text-[11px] text-danger-700 dark:text-danger-400 max-w-xs">{c.last_check.message}</p>
                       )}
                     </td>
                     <td className="px-4 py-3">
@@ -542,7 +542,7 @@ export function StoragePanel({ workspaceId, tenantId }: { workspaceId: string; t
                             <button title="Edit" onClick={() => { setEditing(c.id); setAdding(false); }} className="p-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-muted">
                               <Pencil className="w-4 h-4" />
                             </button>
-                            <button title="Remove" onClick={() => setDeleting(c)} className="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/20 text-red-500">
+                            <button title="Remove" onClick={() => setDeleting(c)} className="p-1.5 rounded hover:bg-danger-50 dark:hover:bg-danger-900/20 text-danger-700 dark:text-danger-400">
                               <Trash2 className="w-4 h-4" />
                             </button>
                           </>
@@ -571,14 +571,14 @@ function DeleteDialog({ conn, onClose }: { conn: StorageConnection; onClose: () 
       <div className="card p-5 max-w-md w-full space-y-3" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-heading font-medium">Remove {conn.name}?</h3>
         {mounted ? (
-          <p className="text-sm text-amber-700 dark:text-amber-400">
+          <p className="text-sm text-warning-700 dark:text-warning-400">
             It is still mounted by {[...new Set(conn.mounts.map((m) => m.site))].join(', ')}. Remove those mounts
             from the sites’ Storage tab first.
           </p>
         ) : conn.kind === 'volume' ? (
           <>
             <p className="text-sm text-muted">The connection is removed. Its Docker volume is kept unless you tick the box.</p>
-            <label className="flex items-center gap-2 text-sm text-red-600 cursor-pointer">
+            <label className="flex items-center gap-2 text-sm text-danger-700 cursor-pointer dark:text-danger-400">
               <input type="checkbox" checked={deleteData} onChange={(e) => setDeleteData(e.target.checked)} />
               Also delete the volume and all its files (can’t be undone)
             </label>
@@ -588,13 +588,13 @@ function DeleteDialog({ conn, onClose }: { conn: StorageConnection; onClose: () 
             Only the connection is removed; the {conn.kind === 'host_path' ? 'folder' : 'bucket'} and its files are not touched.
           </p>
         )}
-        {del.error && <p className="text-sm text-red-600">{del.error.message}</p>}
+        {del.error && <p className="text-sm text-danger-700 dark:text-danger-400">{del.error.message}</p>}
         <div className="flex justify-end gap-2">
           <button onClick={onClose} className="px-3 py-2 text-sm text-muted">Cancel</button>
           <button
             disabled={mounted || del.isPending}
             onClick={() => del.mutate()}
-            className="px-4 py-2 rounded-lg text-sm bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+            className="btn-danger px-4 py-2 text-sm"
           >
             Remove
           </button>

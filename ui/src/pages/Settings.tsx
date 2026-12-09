@@ -23,7 +23,7 @@ export default function Settings() {
     <div className="p-6">
       {/* Header */}
       <div className="mb-6">
-        <h1 className="text-heading text-2xl">Platform Settings</h1>
+        <h1 className="page-title">Platform Settings</h1>
         <p className="text-sm text-muted mt-1">
           Available drivers and platform configuration
         </p>
@@ -34,7 +34,7 @@ export default function Settings() {
       {/* ---- Build Drivers ---- */}
       <div className="card p-5 mb-8">
         <div className="flex items-center gap-2 mb-4">
-          <Hammer className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+          <Hammer className="w-5 h-5 text-accent-700 dark:text-accent-400" />
           <h2 className="text-heading text-lg">Build Drivers</h2>
         </div>
 
@@ -57,7 +57,7 @@ export default function Settings() {
       {/* ---- Scan Drivers ---- */}
       <div className="card p-5">
         <div className="flex items-center gap-2 mb-4">
-          <Shield className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+          <Shield className="w-5 h-5 text-accent-700 dark:text-accent-400" />
           <h2 className="text-heading text-lg">Scan Drivers</h2>
         </div>
 
@@ -85,7 +85,7 @@ export default function Settings() {
 function StatusBadge({ status }: { status: string }) {
   if (status === 'ready') {
     return (
-      <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 text-xs font-medium px-2 py-0.5 rounded-full">
+      <span className="inline-flex items-center gap-1 bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400 text-xs font-medium px-2 py-0.5 rounded-full">
         <CheckCircle2 className="w-3 h-3" />
         Ready
       </span>
@@ -93,14 +93,14 @@ function StatusBadge({ status }: { status: string }) {
   }
   if (status === 'not_configured') {
     return (
-      <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 text-xs font-medium px-2 py-0.5 rounded-full">
+      <span className="inline-flex items-center gap-1 bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400 text-xs font-medium px-2 py-0.5 rounded-full">
         <AlertTriangle className="w-3 h-3" />
         Not Configured
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 text-xs font-medium px-2 py-0.5 rounded-full">
+    <span className="inline-flex items-center gap-1 bg-danger-100 text-danger-700 dark:bg-danger-900/30 dark:text-danger-400 text-xs font-medium px-2 py-0.5 rounded-full">
       <XCircle className="w-3 h-3" />
       Unavailable
     </span>
@@ -120,7 +120,7 @@ function CopyButton({ text }: { text: string }) {
       className="p-1 rounded hover:bg-white/10 transition-colors"
       title="Copy"
     >
-      {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-gray-500" />}
+      {copied ? <Check className="w-3 h-3 text-success-700 dark:text-success-400" /> : <Copy className="w-3 h-3 text-gray-500" />}
     </button>
   );
 }
@@ -144,7 +144,7 @@ function DriverCard({ driver, kind }: { driver: DriverInfo; kind: 'build' | 'sca
           <div className="flex items-center gap-2 flex-wrap">
             <p className="text-heading truncate">{driver.name}</p>
             {driver.is_default && (
-              <span className="inline-flex items-center gap-1 bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 text-xs font-medium px-2 py-0.5 rounded-full">
+              <span className="inline-flex items-center gap-1 bg-accent-100 text-accent-700 dark:bg-accent-900/30 dark:text-accent-400 text-xs font-medium px-2 py-0.5 rounded-full">
                 <Star className="w-3 h-3" />
                 Default
               </span>
@@ -165,9 +165,9 @@ function DriverCard({ driver, kind }: { driver: DriverInfo; kind: 'build' | 'sca
           {/* Ready state — show usage info */}
           {driver.status === 'ready' && (
             <>
-              <div className="flex items-start gap-2 p-3 rounded-lg bg-emerald-500/5 border border-emerald-500/10">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-                <div className="text-xs text-emerald-300">
+              <div className="flex items-start gap-2 p-3 rounded-lg bg-success-500/5 border border-success-500/10">
+                <CheckCircle2 className="w-4 h-4 text-success-700 dark:text-success-400 flex-shrink-0 mt-0.5" />
+                <div className="text-xs text-success-700 dark:text-success-300">
                   {driver.is_default
                     ? 'This is the default build driver. All new sites will use it automatically unless overridden.'
                     : `This driver is ready to use. Select "${driver.name}" as the build driver when creating or editing a site.`}
@@ -250,9 +250,9 @@ function DriverCard({ driver, kind }: { driver: DriverInfo; kind: 'build' | 'sca
                         className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/20 border border-white/5"
                       >
                         {env.is_set ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-success-700 dark:text-success-400 flex-shrink-0" />
                         ) : (
-                          <XCircle className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
+                          <XCircle className="w-3.5 h-3.5 text-danger-700 dark:text-danger-400 flex-shrink-0" />
                         )}
                         <code className="text-xs font-mono flex-1">{env.name}</code>
                         <span className="text-[10px] text-muted">{env.is_set ? 'Configured' : 'Missing'}</span>
@@ -265,9 +265,9 @@ function DriverCard({ driver, kind }: { driver: DriverInfo; kind: 'build' | 'sca
 
               {/* Setup hint */}
               {driver.setup_hint && (
-                <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/5 border border-amber-500/10">
-                  <Terminal className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-                  <p className="text-xs text-amber-300">{driver.setup_hint}</p>
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-warning-500/5 border border-warning-500/10">
+                  <Terminal className="w-4 h-4 text-warning-700 dark:text-warning-400 flex-shrink-0 mt-0.5" />
+                  <p className="text-xs text-warning-700 dark:text-warning-300">{driver.setup_hint}</p>
                 </div>
               )}
             </>

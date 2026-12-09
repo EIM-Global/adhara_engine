@@ -39,7 +39,7 @@ export default function PlatformRetentionCard() {
   return (
     <div className="card p-5 mb-8" data-testid="platform-retention">
       <div className="flex items-center gap-2 mb-1">
-        <Trash2 className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+        <Trash2 className="w-5 h-5 text-warning-700 dark:text-warning-400" />
         <h2 className="text-heading text-lg">Release cleanup</h2>
       </div>
       <p className="text-sm text-muted mb-4">
@@ -52,12 +52,12 @@ export default function PlatformRetentionCard() {
         <>
           <RetentionPolicyForm value={value} onChange={setDraft} limits={data?.limits} />
           <p className="text-xs text-muted mt-3">{describePolicy(value)}.</p>
-          {save.isError && <p className="text-sm text-red-600 mt-2">{(save.error as Error).message}</p>}
+          {save.isError && <p className="text-sm text-danger-700 mt-2 dark:text-danger-400">{(save.error as Error).message}</p>}
           <div className="flex flex-wrap gap-2 mt-4">
             <button
               onClick={() => draft && save.mutate(draft)}
               disabled={!dirty || save.isPending}
-              className="px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50"
+              className="btn-primary px-4 py-2 text-sm"
             >
               {save.isPending ? 'Saving...' : 'Save policy'}
             </button>
@@ -78,12 +78,12 @@ export default function PlatformRetentionCard() {
             <button
               onClick={() => { if (confirm('Clean up old releases on every site now? Their images are deleted.')) run.mutate(false); }}
               disabled={run.isPending || dirty}
-              className="px-4 py-2 text-sm rounded-lg bg-amber-600 text-white hover:bg-amber-500 disabled:opacity-50"
+              className="btn-secondary"
             >
               {run.isPending ? 'Working...' : 'Clean up now'}
             </button>
           </div>
-          {run.isError && <p className="text-sm text-red-600 mt-2">{(run.error as Error).message}</p>}
+          {run.isError && <p className="text-sm text-danger-700 mt-2 dark:text-danger-400">{(run.error as Error).message}</p>}
           {report && (
             <div className="mt-4 rounded-lg bg-gray-50 dark:bg-gray-800/50 p-3 text-sm" data-testid="platform-cleanup-report">
               <p className="font-medium">
@@ -100,7 +100,7 @@ export default function PlatformRetentionCard() {
                   <li key={s.site_id}>
                     <strong>{s.site}</strong>: {s.cleaned.map((c) => `v${c.version}`).join(', ') || 'nothing'}
                     {s.bytes_freed ? ` (${formatBytes(s.bytes_freed)})` : ''}
-                    {s.errors.map((e) => <span key={e} className="block text-red-600 dark:text-red-400">{e}</span>)}
+                    {s.errors.map((e) => <span key={e} className="block text-danger-700 dark:text-danger-400">{e}</span>)}
                   </li>
                 ))}
               </ul>

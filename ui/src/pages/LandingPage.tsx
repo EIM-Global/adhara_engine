@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
+import { BrandLockup, BrandMark } from '../components/brand/BrandMark'
 import {
   Server, GitBranch, Shield, Activity, Globe, Database,
-  Layers, Boxes, Terminal, Lock, Cpu, Zap,
+  Layers, Boxes, Terminal, Lock, Zap,
   GitPullRequest, Container, Eye, Bell, Key, ArrowRight,
   CheckCircle2, ChevronRight, ScanSearch, Cloud,
   XCircle, AlertTriangle, Sparkles, Users,
@@ -101,37 +102,31 @@ const CAPABILITIES = [
 ]
 
 const PIPELINE_STAGES = [
-  { name: 'Clone', icon: GitBranch, color: 'bg-blue-500', glow: 'shadow-blue-500/30' },
-  { name: 'Build', icon: Container, color: 'bg-violet-500', glow: 'shadow-violet-500/30' },
-  { name: 'Scan', icon: Eye, color: 'bg-amber-500', glow: 'shadow-amber-500/30' },
-  { name: 'Deploy', icon: Zap, color: 'bg-emerald-500', glow: 'shadow-emerald-500/30' },
-  { name: 'Health', icon: Activity, color: 'bg-cyan-500', glow: 'shadow-cyan-500/30' },
+  { name: 'Clone', icon: GitBranch, color: 'bg-accent-500', glow: 'shadow-accent-500/30' },
+  { name: 'Build', icon: Container, color: 'bg-accent-500', glow: 'shadow-accent-500/30' },
+  { name: 'Scan', icon: Eye, color: 'bg-warning-500', glow: 'shadow-warning-500/30' },
+  { name: 'Deploy', icon: Zap, color: 'bg-success-500', glow: 'shadow-success-500/30' },
+  { name: 'Health', icon: Activity, color: 'bg-accent-500', glow: 'shadow-accent-500/30' },
 ]
 
 /* ─── Page ─────────────────────────────────────────────── */
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-gray-950 text-white overflow-x-hidden" style={{ fontFamily: 'var(--font-body)' }}>
+    <div className="dark min-h-screen bg-celestial text-white overflow-x-hidden">
 
       {/* ── Nav ──────────────────────────────────────────── */}
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-gray-950/80 backdrop-blur-xl border-b border-white/5">
+      <nav className="fixed top-0 left-0 right-0 z-50 bg-[#05060a]/75 backdrop-blur-xl border-b border-white/[0.06]">
         <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Server className="w-5 h-5 text-blue-400" />
-            <span className="font-bold text-base tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
-              Adhara Engine
-            </span>
-          </div>
+          <Link to="/" aria-label="Adhara Engine"><BrandLockup size={26} /></Link>
           <div className="flex items-center gap-4">
-            <a href="#problem" className="text-xs text-gray-500 hover:text-white transition-colors hidden sm:inline">Why</a>
-            <a href="#capabilities" className="text-xs text-gray-500 hover:text-white transition-colors hidden sm:inline">Capabilities</a>
-            <a href="#pipeline" className="text-xs text-gray-500 hover:text-white transition-colors hidden sm:inline">Pipeline</a>
-            <a href="#api" className="text-xs text-gray-500 hover:text-white transition-colors hidden sm:inline">API</a>
+            <a href="#problem" className="text-xs font-medium text-gray-300 hover:text-white transition-colors hidden sm:inline">Why</a>
+            <a href="#capabilities" className="text-xs font-medium text-gray-300 hover:text-white transition-colors hidden sm:inline">Capabilities</a>
+            <a href="#pipeline" className="text-xs font-medium text-gray-300 hover:text-white transition-colors hidden sm:inline">Pipeline</a>
+            <a href="#api" className="text-xs font-medium text-gray-300 hover:text-white transition-colors hidden sm:inline">API</a>
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white text-gray-950 text-xs font-semibold rounded-lg hover:bg-gray-200 transition-colors"
-              style={{ fontFamily: 'var(--font-display)' }}
+              className="btn-primary btn-sm"
             >
               Sign In <ArrowRight className="w-3 h-3" />
             </Link>
@@ -142,9 +137,9 @@ export default function LandingPage() {
       {/* ── Hero: Split layout ───────────────────────────── */}
       <section className="relative pt-28 pb-20 px-6 overflow-hidden">
         {/* Ambient glow orbs — strong enough to create a visible backdrop */}
-        <div className="absolute top-0 left-1/4 w-[700px] h-[700px] bg-blue-600/30 rounded-full blur-[160px] pointer-events-none" />
-        <div className="absolute top-20 right-1/4 w-[600px] h-[600px] bg-indigo-500/20 rounded-full blur-[140px] pointer-events-none" />
-        <div className="absolute top-40 left-1/2 -translate-x-1/2 w-[400px] h-[400px] bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none" />
+        <div className="absolute top-0 left-1/4 w-[700px] h-[700px] bg-accent-500/[0.09] rounded-full blur-[160px] pointer-events-none" />
+        <div className="absolute top-20 right-1/4 w-[600px] h-[600px] bg-accent-400/[0.06] rounded-full blur-[140px] pointer-events-none" />
+        <div className="absolute top-40 left-1/2 -translate-x-1/2 w-[400px] h-[400px] bg-accent-300/[0.05] rounded-full blur-[120px] pointer-events-none" />
         {/* Subtle grid — no noise overlay */}
         <div className="absolute inset-0 bg-grid pointer-events-none opacity-50" />
 
@@ -154,21 +149,21 @@ export default function LandingPage() {
             {/* Left: Copy */}
             <div>
               <div
-                className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-300 text-xs font-medium mb-6"
+                className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent-500/10 border border-accent-500/20 text-accent-300 text-xs font-medium mb-6"
                 style={{ fontFamily: 'var(--font-mono)' }}
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-accent-400 animate-pulse" />
                 v0.1.0 — self-hosted deployment platform
               </div>
 
               <h1
-                className="text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold tracking-tight leading-[1.08] mb-5 text-white"
-                style={{ fontFamily: 'var(--font-display)', textShadow: '0 2px 20px rgba(255,255,255,0.12), 0 0 40px rgba(59,130,246,0.15)' }}
+                className="text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-[-0.03em] leading-[1.05] mb-5 text-white"
+                style={{ fontFamily: 'var(--font-display)', textShadow: '0 2px 30px rgba(214,172,58,0.18)' }}
               >
                 Build with AI.
                 <br />
                 <span
-                  className="text-shimmer bg-gradient-to-r from-blue-200 via-cyan-100 to-blue-300 bg-clip-text text-transparent"
+                  className="text-gold-gradient"
                   style={{ textShadow: 'none' }}
                 >
                   Deploy with confidence.
@@ -177,14 +172,13 @@ export default function LandingPage() {
 
               <p className="text-base text-gray-200 leading-relaxed mb-8 max-w-md">
                 Building AI applications is the easy part. Getting them deployed, updated, and managed
-                across teams is where things break down. Adhara Engine makes it as simple as <code className="text-blue-300" style={{ fontFamily: 'var(--font-mono)' }}>git push</code>.
+                across teams is where things break down. Adhara Engine makes it as simple as <code className="text-accent-300" style={{ fontFamily: 'var(--font-mono)' }}>git push</code>.
               </p>
 
               <div className="flex items-center gap-3">
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl transition-all hover:shadow-lg hover:shadow-blue-600/20"
-                  style={{ fontFamily: 'var(--font-display)' }}
+                  className="btn-primary btn-lg"
                 >
                   Get Started <ArrowRight className="w-4 h-4" />
                 </Link>
@@ -204,14 +198,14 @@ export default function LandingPage() {
                 lines={[
                   { text: '$ adhara deploy --site my-app', color: 'text-gray-300' },
                   { text: '', color: 'text-gray-600' },
-                  { text: '  Pipeline #47 started', color: 'text-blue-400' },
-                  { text: '  ├─ clone    ✓  1.2s', color: 'text-emerald-400' },
-                  { text: '  ├─ build    ✓  23.4s', color: 'text-emerald-400' },
-                  { text: '  ├─ scan     ✓  8.1s  (0 findings)', color: 'text-emerald-400' },
-                  { text: '  ├─ deploy   ✓  2.8s  (blue-green)', color: 'text-emerald-400' },
-                  { text: '  └─ health   ✓  0.4s  (200 OK)', color: 'text-emerald-400' },
+                  { text: '  Pipeline #47 started', color: 'text-accent-400' },
+                  { text: '  ├─ clone    ✓  1.2s', color: 'text-success-400' },
+                  { text: '  ├─ build    ✓  23.4s', color: 'text-success-400' },
+                  { text: '  ├─ scan     ✓  8.1s  (0 findings)', color: 'text-success-400' },
+                  { text: '  ├─ deploy   ✓  2.8s  (blue-green)', color: 'text-success-400' },
+                  { text: '  └─ health   ✓  0.4s  (200 OK)', color: 'text-success-400' },
                   { text: '', color: 'text-gray-600' },
-                  { text: '  ✓ Live at my-app.workspace.tenant.localhost', color: 'text-cyan-400' },
+                  { text: '  ✓ Live at my-app.workspace.tenant.localhost', color: 'text-accent-400' },
                   { text: '  ✓ 0 downtime — previous container cleaned up', color: 'text-gray-500' },
                 ]}
               />
@@ -245,7 +239,7 @@ export default function LandingPage() {
         <div className="max-w-6xl mx-auto">
           <div className="text-center mb-16">
             <div
-              className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/10 border border-red-500/20 text-red-300 text-xs font-medium mb-6"
+              className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-danger-500/10 border border-danger-500/20 text-danger-300 text-xs font-medium mb-6"
               style={{ fontFamily: 'var(--font-mono)' }}
             >
               <AlertTriangle className="w-3 h-3" />
@@ -268,10 +262,10 @@ export default function LandingPage() {
           {/* Before / After comparison */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Without Adhara */}
-            <div className="rounded-2xl border border-red-500/10 bg-red-500/[0.02] p-8">
+            <div className="rounded-2xl border border-danger-500/10 bg-danger-500/[0.02] p-8">
               <div className="flex items-center gap-2 mb-6">
-                <XCircle className="w-5 h-5 text-red-400" />
-                <h3 className="text-lg font-semibold text-red-300" style={{ fontFamily: 'var(--font-display)' }}>
+                <XCircle className="w-5 h-5 text-danger-400" />
+                <h3 className="text-lg font-semibold text-danger-300" style={{ fontFamily: 'var(--font-display)' }}>
                   Traditional Deployment
                 </h3>
               </div>
@@ -303,7 +297,7 @@ export default function LandingPage() {
                   },
                 ].map(({ title, desc }) => (
                   <div key={title} className="flex gap-3">
-                    <div className="flex-shrink-0 w-1 rounded-full bg-red-500/30 mt-1" style={{ minHeight: '2.5rem' }} />
+                    <div className="flex-shrink-0 w-1 rounded-full bg-danger-500/30 mt-1" style={{ minHeight: '2.5rem' }} />
                     <div>
                       <div className="text-sm font-medium text-gray-200">{title}</div>
                       <div className="text-xs text-gray-500 mt-0.5 leading-relaxed">{desc}</div>
@@ -314,10 +308,10 @@ export default function LandingPage() {
             </div>
 
             {/* With Adhara */}
-            <div className="rounded-2xl border border-emerald-500/10 bg-emerald-500/[0.02] p-8">
+            <div className="rounded-2xl border border-success-500/10 bg-success-500/[0.02] p-8">
               <div className="flex items-center gap-2 mb-6">
-                <Sparkles className="w-5 h-5 text-emerald-400" />
-                <h3 className="text-lg font-semibold text-emerald-300" style={{ fontFamily: 'var(--font-display)' }}>
+                <Sparkles className="w-5 h-5 text-success-400" />
+                <h3 className="text-lg font-semibold text-success-300" style={{ fontFamily: 'var(--font-display)' }}>
                   With Adhara Engine
                 </h3>
               </div>
@@ -349,7 +343,7 @@ export default function LandingPage() {
                   },
                 ].map(({ title, desc }) => (
                   <div key={title} className="flex gap-3">
-                    <div className="flex-shrink-0 w-1 rounded-full bg-emerald-500/30 mt-1" style={{ minHeight: '2.5rem' }} />
+                    <div className="flex-shrink-0 w-1 rounded-full bg-success-500/30 mt-1" style={{ minHeight: '2.5rem' }} />
                     <div>
                       <div className="text-sm font-medium text-gray-200">{title}</div>
                       <div className="text-xs text-gray-500 mt-0.5 leading-relaxed">{desc}</div>
@@ -388,8 +382,8 @@ export default function LandingPage() {
                   title: 'site config',
                   lines: [
                     { text: 'source:    github.com/acme/ai-chat', color: 'text-gray-300' },
-                    { text: 'branch:    main', color: 'text-blue-400' },
-                    { text: 'auto_deploy: true', color: 'text-emerald-400' },
+                    { text: 'branch:    main', color: 'text-accent-400' },
+                    { text: 'auto_deploy: true', color: 'text-success-400' },
                     { text: 'dockerfile: ./Dockerfile', color: 'text-gray-400' },
                   ],
                 },
@@ -404,8 +398,8 @@ export default function LandingPage() {
                   lines: [
                     { text: '$ git push origin main', color: 'text-gray-300' },
                     { text: '', color: 'text-gray-700' },
-                    { text: 'Webhook received ✓', color: 'text-blue-400' },
-                    { text: 'Pipeline #48 started...', color: 'text-violet-400' },
+                    { text: 'Webhook received ✓', color: 'text-accent-400' },
+                    { text: 'Pipeline #48 started...', color: 'text-accent-400' },
                   ],
                 },
               },
@@ -417,10 +411,10 @@ export default function LandingPage() {
                 terminal: {
                   title: 'status',
                   lines: [
-                    { text: 'ai-chat.acme.prod ● running', color: 'text-emerald-400' },
-                    { text: 'health: 200 OK  (4ms)', color: 'text-emerald-400' },
+                    { text: 'ai-chat.acme.prod ● running', color: 'text-success-400' },
+                    { text: 'health: 200 OK  (4ms)', color: 'text-success-400' },
                     { text: 'uptime: 14d 6h 32m', color: 'text-gray-400' },
-                    { text: 'deploys: 23  (0 failed)', color: 'text-cyan-400' },
+                    { text: 'deploys: 23  (0 failed)', color: 'text-accent-400' },
                   ],
                 },
               },
@@ -453,7 +447,7 @@ export default function LandingPage() {
               >
                 Built for teams
                 <br />
-                <span className="text-blue-400">shipping AI applications.</span>
+                <span className="text-accent-400">shipping AI applications.</span>
               </h2>
               <p className="text-sm text-gray-400 leading-relaxed">
                 Whether you're a solo developer deploying side projects or an enterprise
@@ -467,29 +461,29 @@ export default function LandingPage() {
                   icon: Sparkles,
                   title: 'AI Application Teams',
                   desc: 'You built a chatbot, a RAG pipeline, an AI agent, or an internal tool with Claude, GPT, or open-source models. Now you need it running 24/7 with real URLs, health monitoring, and the ability to push updates without downtime.',
-                  color: 'text-violet-400',
-                  border: 'border-violet-500/10',
+                  color: 'text-accent-400',
+                  border: 'border-accent-500/10',
                 },
                 {
                   icon: Users,
                   title: 'Organizations with Multiple Projects',
                   desc: 'You have 5, 10, or 50 different web applications across different teams. Each team needs their own workspace, their own permissions, and the ability to deploy independently — without stepping on each other.',
-                  color: 'text-blue-400',
-                  border: 'border-blue-500/10',
+                  color: 'text-accent-400',
+                  border: 'border-accent-500/10',
                 },
                 {
                   icon: Shield,
                   title: 'Security-Conscious Teams',
                   desc: 'You need every deployment scanned for vulnerabilities before it goes live. You need audit trails, scoped API tokens, and role-based access control — not everyone-has-root access.',
-                  color: 'text-emerald-400',
-                  border: 'border-emerald-500/10',
+                  color: 'text-success-400',
+                  border: 'border-success-500/10',
                 },
                 {
                   icon: Server,
                   title: 'Self-Hosted by Design',
                   desc: 'You don\'t want to send your code, environment variables, or API keys to a third-party platform. Adhara Engine runs entirely on your infrastructure — your servers, your data, your control.',
-                  color: 'text-amber-400',
-                  border: 'border-amber-500/10',
+                  color: 'text-warning-400',
+                  border: 'border-warning-500/10',
                 },
               ].map(({ icon: Icon, title, desc, color, border }) => (
                 <div key={title} className={`flex gap-4 p-5 rounded-xl border ${border} bg-white/[0.01] hover:bg-white/[0.03] transition-colors`}>
@@ -532,8 +526,8 @@ export default function LandingPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
               {CAPABILITIES.map(({ icon: Icon, title, desc }) => (
                 <div key={title} className="flex gap-3 group">
-                  <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-white/[0.04] border border-white/[0.06] flex items-center justify-center group-hover:border-blue-500/30 group-hover:bg-blue-500/5 transition-colors">
-                    <Icon className="w-4 h-4 text-gray-500 group-hover:text-blue-400 transition-colors" />
+                  <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-white/[0.04] border border-white/[0.06] flex items-center justify-center group-hover:border-accent-500/30 group-hover:bg-accent-500/5 transition-colors">
+                    <Icon className="w-4 h-4 text-gray-500 group-hover:text-accent-400 transition-colors" />
                   </div>
                   <div>
                     <h3 className="text-sm font-semibold text-gray-200" style={{ fontFamily: 'var(--font-display)' }}>{title}</h3>
@@ -553,17 +547,17 @@ export default function LandingPage() {
 
             {/* Visual: Nested boxes */}
             <div className="relative">
-              <div className="rounded-2xl border border-blue-500/20 bg-blue-500/[0.03] p-6">
+              <div className="rounded-2xl border border-accent-500/20 bg-accent-500/[0.03] p-6">
                 <div className="flex items-center gap-2 mb-3">
-                  <Lock className="w-4 h-4 text-blue-400" />
-                  <span className="text-sm font-semibold text-blue-400" style={{ fontFamily: 'var(--font-display)' }}>Tenant</span>
+                  <Lock className="w-4 h-4 text-accent-400" />
+                  <span className="text-sm font-semibold text-accent-400" style={{ fontFamily: 'var(--font-display)' }}>Tenant</span>
                   <span className="text-[10px] text-gray-600 ml-auto" style={{ fontFamily: 'var(--font-mono)' }}>acme-corp</span>
                 </div>
 
-                <div className="rounded-xl border border-purple-500/20 bg-purple-500/[0.03] p-5 ml-2">
+                <div className="rounded-xl border border-accent-500/20 bg-accent-500/[0.03] p-5 ml-2">
                   <div className="flex items-center gap-2 mb-3">
-                    <Boxes className="w-4 h-4 text-purple-400" />
-                    <span className="text-sm font-semibold text-purple-400" style={{ fontFamily: 'var(--font-display)' }}>Workspace</span>
+                    <Boxes className="w-4 h-4 text-accent-400" />
+                    <span className="text-sm font-semibold text-accent-400" style={{ fontFamily: 'var(--font-display)' }}>Workspace</span>
                     <span className="text-[10px] text-gray-600 ml-auto" style={{ fontFamily: 'var(--font-mono)' }}>production</span>
                   </div>
 
@@ -592,7 +586,7 @@ export default function LandingPage() {
               >
                 Built for
                 <br />
-                <span className="text-emerald-400">multi-tenancy.</span>
+                <span className="text-success-400">multi-tenancy.</span>
               </h2>
               <p className="text-sm text-gray-400 leading-relaxed mb-6">
                 A three-tier hierarchy — Tenants, Workspaces, Sites — with full resource
@@ -606,7 +600,7 @@ export default function LandingPage() {
                   'Role inheritance: Owner → Admin → Member → Viewer',
                 ].map(text => (
                   <div key={text} className="flex items-start gap-2.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-success-400 flex-shrink-0 mt-0.5" />
                     <span className="text-sm text-gray-300">{text}</span>
                   </div>
                 ))}
@@ -621,7 +615,7 @@ export default function LandingPage() {
         <div className="max-w-6xl mx-auto">
           <div className="text-center mb-12">
             <h2 className="text-3xl font-bold tracking-tight mb-3" style={{ fontFamily: 'var(--font-display)' }}>
-              From <span className="text-violet-400">git push</span> to <span className="text-emerald-400">production</span>
+              From <span className="text-accent-400">git push</span> to <span className="text-success-400">production</span>
             </h2>
             <p className="text-sm text-gray-500 max-w-lg mx-auto">
               Every deployment runs through a multi-stage pipeline with real-time visibility, security scanning, and zero-downtime blue-green deploys.
@@ -649,12 +643,12 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
             <div className="space-y-3 pt-2">
               {[
-                { text: 'Real-time stage progress with streaming logs', color: 'text-blue-400' },
-                { text: 'Automatic security scanning via Semgrep', color: 'text-amber-400' },
-                { text: 'Blue-green zero-downtime container swaps', color: 'text-emerald-400' },
-                { text: 'Configurable health check endpoints', color: 'text-cyan-400' },
-                { text: 'Auto-rollback on health check failure', color: 'text-red-400' },
-                { text: 'PR preview environments with TTL cleanup', color: 'text-violet-400' },
+                { text: 'Real-time stage progress with streaming logs', color: 'text-accent-400' },
+                { text: 'Automatic security scanning via Semgrep', color: 'text-warning-400' },
+                { text: 'Blue-green zero-downtime container swaps', color: 'text-success-400' },
+                { text: 'Configurable health check endpoints', color: 'text-accent-400' },
+                { text: 'Auto-rollback on health check failure', color: 'text-danger-400' },
+                { text: 'PR preview environments with TTL cleanup', color: 'text-accent-400' },
               ].map(({ text, color }) => (
                 <div key={text} className="flex items-center gap-3">
                   <CheckCircle2 className={`w-4 h-4 ${color} flex-shrink-0`} />
@@ -669,13 +663,13 @@ export default function LandingPage() {
                 lines={[
                   { text: 'Stage         Status    Duration', color: 'text-gray-600' },
                   { text: '────────────  ────────  ────────', color: 'text-gray-700' },
-                  { text: 'clone         passed    1.2s', color: 'text-emerald-400' },
-                  { text: 'build         passed    23.4s', color: 'text-emerald-400' },
-                  { text: 'scan          passed    8.1s', color: 'text-emerald-400' },
-                  { text: 'deploy        passed    2.8s', color: 'text-emerald-400' },
-                  { text: 'health-check  passed    0.4s', color: 'text-emerald-400' },
+                  { text: 'clone         passed    1.2s', color: 'text-success-400' },
+                  { text: 'build         passed    23.4s', color: 'text-success-400' },
+                  { text: 'scan          passed    8.1s', color: 'text-success-400' },
+                  { text: 'deploy        passed    2.8s', color: 'text-success-400' },
+                  { text: 'health-check  passed    0.4s', color: 'text-success-400' },
                   { text: '', color: 'text-gray-700' },
-                  { text: 'Result: SUCCESS  Total: 35.9s', color: 'text-cyan-300' },
+                  { text: 'Result: SUCCESS  Total: 35.9s', color: 'text-accent-300' },
                 ]}
               />
             </div>
@@ -684,15 +678,15 @@ export default function LandingPage() {
       </section>
 
       {/* ── Security Scanning ──────────────────────────────── */}
-      <section className="py-24 px-6 border-t border-white/5 bg-gradient-to-b from-gray-950 via-[#0c0c14] to-gray-950 relative overflow-hidden">
+      <section className="py-24 px-6 border-t border-white/5 bg-gradient-to-b from-gray-950 via-gray-950 to-gray-950 relative overflow-hidden">
         {/* Ambient glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-amber-500/[0.04] rounded-full blur-[150px] pointer-events-none" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-warning-500/[0.04] rounded-full blur-[150px] pointer-events-none" />
 
         <div className="max-w-6xl mx-auto relative z-10">
           {/* Section header */}
           <div className="text-center mb-16">
             <div
-              className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-medium mb-5"
+              className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-warning-500/10 border border-warning-500/20 text-warning-300 text-xs font-medium mb-5"
               style={{ fontFamily: 'var(--font-mono)' }}
             >
               <ScanSearch className="w-3.5 h-3.5" />
@@ -704,7 +698,7 @@ export default function LandingPage() {
             >
               AI writes fast.
               <br />
-              <span className="text-amber-400">Security catches up.</span>
+              <span className="text-warning-400">Security catches up.</span>
             </h2>
             <p className="text-base text-gray-400 max-w-2xl mx-auto leading-relaxed">
               When you're building with AI, code gets generated at an unprecedented pace. But speed
@@ -735,25 +729,25 @@ export default function LandingPage() {
                     icon: AlertTriangle,
                     title: 'Customer data breaches',
                     desc: 'SQL injection, broken authentication, exposed API keys — one overlooked vulnerability and your users\' data is compromised. Regulatory fines and lawsuits follow.',
-                    color: 'text-red-400',
-                    border: 'border-red-500/10',
-                    bg: 'bg-red-500/[0.03]',
+                    color: 'text-danger-400',
+                    border: 'border-danger-500/10',
+                    bg: 'bg-danger-500/[0.03]',
                   },
                   {
                     icon: XCircle,
                     title: 'System compromise and downtime',
                     desc: 'Remote code execution, server-side request forgery, insecure deserialization. Attackers gain control of your infrastructure. Your customers lose access.',
-                    color: 'text-amber-400',
-                    border: 'border-amber-500/10',
-                    bg: 'bg-amber-500/[0.03]',
+                    color: 'text-warning-400',
+                    border: 'border-warning-500/10',
+                    bg: 'bg-warning-500/[0.03]',
                   },
                   {
                     icon: Shield,
                     title: 'Legal and compliance exposure',
                     desc: 'SOC 2, HIPAA, GDPR — all require demonstrable security practices. "We didn\'t scan it" is not a defense. You need audit trails that prove every deploy was checked.',
-                    color: 'text-violet-400',
-                    border: 'border-violet-500/10',
-                    bg: 'bg-violet-500/[0.03]',
+                    color: 'text-accent-400',
+                    border: 'border-accent-500/10',
+                    bg: 'bg-accent-500/[0.03]',
                   },
                 ].map(({ icon: Icon, title, desc, color, border, bg }) => (
                   <div key={title} className={`flex gap-4 p-4 rounded-xl border ${border} ${bg}`}>
@@ -790,22 +784,22 @@ export default function LandingPage() {
                 lines={[
                   { text: '$ semgrep --config auto --json ./src', color: 'text-gray-400' },
                   { text: '', color: 'text-gray-700' },
-                  { text: '  Scanning 143 files...', color: 'text-blue-400' },
+                  { text: '  Scanning 143 files...', color: 'text-accent-400' },
                   { text: '', color: 'text-gray-700' },
-                  { text: '  ✗ sql-injection (CWE-89)  HIGH', color: 'text-red-400' },
+                  { text: '  ✗ sql-injection (CWE-89)  HIGH', color: 'text-danger-400' },
                   { text: '    src/api/users.py:42', color: 'text-gray-500' },
-                  { text: '    f"SELECT * FROM users WHERE id={user_id}"', color: 'text-red-300' },
+                  { text: '    f"SELECT * FROM users WHERE id={user_id}"', color: 'text-danger-300' },
                   { text: '', color: 'text-gray-700' },
-                  { text: '  ✗ hardcoded-secret (CWE-798)  HIGH', color: 'text-red-400' },
+                  { text: '  ✗ hardcoded-secret (CWE-798)  HIGH', color: 'text-danger-400' },
                   { text: '    src/config.py:7', color: 'text-gray-500' },
-                  { text: '    API_KEY = "sk-live-a8f3b..."', color: 'text-red-300' },
+                  { text: '    API_KEY = "sk-live-a8f3b..."', color: 'text-danger-300' },
                   { text: '', color: 'text-gray-700' },
-                  { text: '  ⚠ open-redirect (CWE-601)  MEDIUM', color: 'text-amber-400' },
+                  { text: '  ⚠ open-redirect (CWE-601)  MEDIUM', color: 'text-warning-400' },
                   { text: '    src/auth/callback.py:18', color: 'text-gray-500' },
                   { text: '', color: 'text-gray-700' },
-                  { text: '  Findings: 2 HIGH, 1 MEDIUM, 0 LOW', color: 'text-amber-300' },
-                  { text: '  Policy: FAIL on HIGH severity', color: 'text-red-400' },
-                  { text: '  Result: BLOCKED — fix before deploy', color: 'text-red-400' },
+                  { text: '  Findings: 2 HIGH, 1 MEDIUM, 0 LOW', color: 'text-warning-300' },
+                  { text: '  Policy: FAIL on HIGH severity', color: 'text-danger-400' },
+                  { text: '  Result: BLOCKED — fix before deploy', color: 'text-danger-400' },
                 ]}
               />
 
@@ -828,7 +822,7 @@ export default function LandingPage() {
           </div>
 
           {/* Bottom callout */}
-          <div className="rounded-2xl border border-amber-500/10 bg-amber-500/[0.03] p-8 text-center">
+          <div className="rounded-2xl border border-warning-500/10 bg-warning-500/[0.03] p-8 text-center">
             <p className="text-base text-gray-200 leading-relaxed max-w-2xl mx-auto">
               Traditional deployment workflows skip scanning entirely. Adhara Engine makes it
               <strong className="text-white"> impossible to deploy unscanned code</strong>. Every push
@@ -855,10 +849,10 @@ export default function LandingPage() {
                   { text: '    -H "Authorization: Bearer $TOKEN" | jq', color: 'text-gray-300' },
                   { text: '', color: 'text-gray-700' },
                   { text: '{', color: 'text-gray-500' },
-                  { text: '  "pipeline_run_id": "pr_8f3a...",', color: 'text-blue-400' },
-                  { text: '  "status": "pending",', color: 'text-amber-400' },
+                  { text: '  "pipeline_run_id": "pr_8f3a...",', color: 'text-accent-400' },
+                  { text: '  "status": "pending",', color: 'text-warning-400' },
                   { text: '  "trigger": "api",', color: 'text-gray-400' },
-                  { text: '  "stages": ["clone","build","scan","deploy","health"]', color: 'text-emerald-400' },
+                  { text: '  "stages": ["clone","build","scan","deploy","health"]', color: 'text-success-400' },
                   { text: '}', color: 'text-gray-500' },
                 ]}
               />
@@ -879,8 +873,8 @@ export default function LandingPage() {
             {/* Right: Copy */}
             <div className="lg:pt-4">
               <div className="flex items-center gap-2 mb-4">
-                <Terminal className="w-5 h-5 text-blue-400" />
-                <span className="text-xs font-semibold text-blue-300 uppercase tracking-wider" style={{ fontFamily: 'var(--font-mono)' }}>
+                <Terminal className="w-5 h-5 text-accent-400" />
+                <span className="text-xs font-semibold text-accent-300 uppercase tracking-wider" style={{ fontFamily: 'var(--font-mono)' }}>
                   API-First
                 </span>
               </div>
@@ -901,7 +895,7 @@ export default function LandingPage() {
                   'Full CRUD on every resource in the hierarchy',
                 ].map(text => (
                   <div key={text} className="flex items-start gap-2.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-blue-400 flex-shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-accent-400 flex-shrink-0 mt-0.5" />
                     <span className="text-xs text-gray-400">{text}</span>
                   </div>
                 ))}
@@ -939,9 +933,7 @@ export default function LandingPage() {
       {/* ── CTA ──────────────────────────────────────────── */}
       <section className="py-20 px-6">
         <div className="max-w-2xl mx-auto text-center">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-blue-600/10 border border-blue-500/20 mb-6">
-            <Cpu className="w-6 h-6 text-blue-400" />
-          </div>
+          <BrandMark size={52} className="mx-auto mb-6 drop-shadow-[0_0_24px_rgba(214,172,58,0.35)]" />
           <h2
             className="text-3xl font-bold tracking-tight mb-4"
             style={{ fontFamily: 'var(--font-display)' }}
@@ -956,7 +948,7 @@ export default function LandingPage() {
           </p>
           <Link
             to="/login"
-            className="inline-flex items-center gap-2 px-8 py-3.5 bg-white text-gray-950 font-semibold rounded-xl transition-all hover:bg-gray-200 hover:shadow-lg"
+            className="btn-primary btn-lg"
             style={{ fontFamily: 'var(--font-display)' }}
           >
             Start Deploying <ArrowRight className="w-4 h-4" />
@@ -968,7 +960,7 @@ export default function LandingPage() {
       <footer className="border-t border-white/5 py-6 px-6">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-gray-600 text-xs">
-            <Server className="w-3.5 h-3.5" />
+            <BrandMark size={16} />
             <span style={{ fontFamily: 'var(--font-mono)' }}>adhara-engine v0.1.0</span>
           </div>
           <div className="text-[11px] text-gray-600">

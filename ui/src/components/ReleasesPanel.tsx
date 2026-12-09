@@ -19,11 +19,11 @@ import { describePolicy, formatBytes } from '../lib/retention';
 // ── Helpers ──────────────────────────────────────────────────
 
 const RELEASE_BADGE: Record<string, string> = {
-  live: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+  live: 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400',
   rolled_back: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300',
-  failed: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-  deploying: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-  pending: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
+  failed: 'bg-danger-100 text-danger-700 dark:bg-danger-900/30 dark:text-danger-400',
+  deploying: 'bg-accent-100 text-accent-700 dark:bg-accent-900/30 dark:text-accent-400',
+  pending: 'bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400',
 };
 
 const RELEASE_LABEL: Record<string, string> = {
@@ -56,9 +56,9 @@ function shortImage(image?: string | null): string {
 function EnvChips({ changes }: { changes?: EnvChanges | null }) {
   if (!changes) return <span className="text-faint">{'\u2014'}</span>;
   const items = [
-    ...changes.added.map((k) => ({ k, sign: '+', cls: 'text-green-700 dark:text-green-400' })),
-    ...changes.removed.map((k) => ({ k, sign: '−', cls: 'text-red-700 dark:text-red-400' })),
-    ...changes.changed.map((k) => ({ k, sign: '~', cls: 'text-amber-700 dark:text-amber-400' })),
+    ...changes.added.map((k) => ({ k, sign: '+', cls: 'text-success-700 dark:text-success-400' })),
+    ...changes.removed.map((k) => ({ k, sign: '−', cls: 'text-danger-700 dark:text-danger-400' })),
+    ...changes.changed.map((k) => ({ k, sign: '~', cls: 'text-warning-700 dark:text-warning-400' })),
   ];
   if (!items.length) return <span className="text-faint">{'—'}</span>;
   return (
@@ -149,7 +149,7 @@ function RetentionCell({ r }: { r: Release }) {
   if (!ret) return <span className="text-faint">{'\u2014'}</span>;
   if (ret.will_clean) {
     return (
-      <span className="text-amber-700 dark:text-amber-400" title={ret.reasons.join(', ')}>
+      <span className="text-warning-700 dark:text-warning-400" title={ret.reasons.join(', ')}>
         next cleanup
       </span>
     );
@@ -169,7 +169,7 @@ function ReleaseRow({
   return (
     <>
       <tr
-        className={clsx('cursor-pointer', r.is_live && 'bg-green-50/50 dark:bg-green-900/10')}
+        className={clsx('cursor-pointer', r.is_live && 'bg-success-50/50 dark:bg-success-900/10')}
         onClick={onToggle}
         data-testid={`release-v${r.version}`}
       >
@@ -189,7 +189,7 @@ function ReleaseRow({
         <td className="px-4 py-3 font-mono text-xs text-muted whitespace-nowrap" title={r.image ?? ''}>
           {shortImage(r.image)}
           {r.image && r.image_available === 'missing' && (
-            <span className="ml-1 text-red-600 dark:text-red-400" title="This image is no longer available">
+            <span className="ml-1 text-danger-700 dark:text-danger-400" title="This image is no longer available">
               (gone)
             </span>
           )}
@@ -206,7 +206,7 @@ function ReleaseRow({
               title={r.pinned ? 'Unpin: let the cleanup policy decide' : 'Pin: never clean this release up'}
               aria-label={r.pinned ? `Unpin v${r.version}` : `Pin v${r.version}`}
               className={clsx('inline-flex items-center p-1 mr-2 rounded-md align-middle',
-                r.pinned ? 'text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20'
+                r.pinned ? 'text-accent-700 dark:text-accent-400 hover:bg-accent-50 dark:hover:bg-accent-900/20'
                   : 'text-faint hover:text-gray-700 dark:hover:text-gray-300')}
             >
               <Pin className={clsx('w-4 h-4', r.pinned && 'fill-current')} />
@@ -215,7 +215,7 @@ function ReleaseRow({
           {r.can_rollback && (
             <button
               onClick={(e) => { e.stopPropagation(); onRollback(); }}
-              className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20 whitespace-nowrap"
+              className="btn-secondary inline-flex items-center gap-1 text-xs px-2.5 py-1 whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Roll back to this
             </button>
@@ -236,7 +236,7 @@ function ReleaseRow({
                 {r.has_config_snapshot ? (r.env_keys.join(', ') || 'none') : 'not recorded (older release)'}
               </div>
               {r.error && (
-                <div className="sm:col-span-2 mt-2 text-red-700 dark:text-red-400 whitespace-pre-wrap">
+                <div className="sm:col-span-2 mt-2 text-danger-700 dark:text-danger-400 whitespace-pre-wrap">
                   {r.error}
                 </div>
               )}
@@ -296,7 +296,7 @@ function CleanupCard({ siteId }: { siteId: string }) {
           <p className="text-xs text-muted mt-1">{describePolicy(data.policy)}.</p>
           <p className="text-xs mt-1">
             {toClean
-              ? <span className="text-amber-700 dark:text-amber-400">{toClean} release{toClean === 1 ? '' : 's'} will be cleaned up at the next run (hourly and after each deploy).</span>
+              ? <span className="text-warning-700 dark:text-warning-400">{toClean} release{toClean === 1 ? '' : 's'} will be cleaned up at the next run (hourly and after each deploy).</span>
               : <span className="text-muted">Nothing to clean up.</span>}
             {data.summary.pinned > 0 && <span className="text-muted"> {data.summary.pinned} pinned.</span>}
             {data.summary.cleaned > 0 && <span className="text-muted"> {data.summary.cleaned} already cleaned up.</span>}
@@ -305,17 +305,17 @@ function CleanupCard({ siteId }: { siteId: string }) {
         {!editing && (
           <div className="flex gap-2 shrink-0">
             <button onClick={startEdit}
-              className="text-xs px-3 py-1.5 rounded-md border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800">
+              className="btn-secondary text-xs px-3 py-1.5">
               Edit policy
             </button>
             <button onClick={() => run.mutate(true)} disabled={run.isPending}
-              className="text-xs px-3 py-1.5 rounded-md border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50">
+              className="btn-secondary text-xs px-3 py-1.5">
               Preview
             </button>
             <button
               onClick={() => { if (confirm(`Clean up ${toClean} release(s) now? Their images are deleted and they can no longer be rolled back to.`)) run.mutate(false); }}
               disabled={run.isPending || !toClean}
-              className="text-xs px-3 py-1.5 rounded-md bg-amber-600 text-white hover:bg-amber-500 disabled:opacity-50">
+              className="btn-secondary btn-sm">
               {run.isPending ? 'Working\u2026' : 'Clean up now'}
             </button>
           </div>
@@ -323,7 +323,7 @@ function CleanupCard({ siteId }: { siteId: string }) {
       </div>
 
       {report && !editing && <CleanupReport report={report} onClose={() => setReport(null)} />}
-      {run.isError && <p className="text-xs text-red-600 mt-2">{(run.error as Error).message}</p>}
+      {run.isError && <p className="text-xs text-danger-700 mt-2 dark:text-danger-400">{(run.error as Error).message}</p>}
 
       {editing && draft && (
         <div className="mt-4 border-t border-gray-200 dark:border-gray-700 pt-4 space-y-4">
@@ -340,12 +340,12 @@ function CleanupCard({ siteId }: { siteId: string }) {
           {custom
             ? <RetentionPolicyForm value={draft} onChange={setDraft} limits={data.limits} />
             : <p className="text-xs text-muted">Changes to the platform policy (Settings) apply to this site.</p>}
-          {save.isError && <p className="text-xs text-red-600">{(save.error as Error).message}</p>}
+          {save.isError && <p className="text-xs text-danger-700 dark:text-danger-400">{(save.error as Error).message}</p>}
           <div className="flex justify-end gap-2">
             <button onClick={() => setEditing(false)}
               className="text-sm px-3 py-1.5 rounded-md border border-gray-300 dark:border-gray-600">Cancel</button>
             <button onClick={() => save.mutate()} disabled={save.isPending}
-              className="text-sm px-3 py-1.5 rounded-md bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50">
+              className="btn-primary text-sm px-3 py-1.5">
               {save.isPending ? 'Saving\u2026' : 'Save'}
             </button>
           </div>
@@ -376,7 +376,7 @@ export function CleanupReport({ report, onClose }: { report: RetentionSiteReport
           {c.note ? ` \u2014 ${c.note}` : c.removed ? ` \u2014 ${formatBytes(c.bytes)}` : ''}
         </div>
       ))}
-      {report.errors.map((e) => <div key={e} className="text-red-600 dark:text-red-400">{e}</div>)}
+      {report.errors.map((e) => <div key={e} className="text-danger-700 dark:text-danger-400">{e}</div>)}
     </div>
   );
 }
@@ -474,8 +474,8 @@ export function RollbackDialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true">
       <div className="card p-6 max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
-            <RotateCcw className="w-5 h-5 text-amber-500" />
+          <div className="w-10 h-10 rounded-full bg-warning-500/10 flex items-center justify-center shrink-0">
+            <RotateCcw className="w-5 h-5 text-warning-700 dark:text-warning-400" />
           </div>
           <div>
             <h3 className="text-heading font-semibold">
@@ -493,7 +493,7 @@ export function RollbackDialog({
           <>
             {preview.isLoading && <p className="text-sm text-muted">Checking what would change…</p>}
             {preview.isError && (
-              <p className="text-sm text-red-600 dark:text-red-400">{(preview.error as Error).message}</p>
+              <p className="text-sm text-danger-700 dark:text-danger-400">{(preview.error as Error).message}</p>
             )}
             {p && (
               <>
@@ -518,9 +518,9 @@ export function RollbackDialog({
                 )}
 
                 {p.warnings.length > 0 && (
-                  <div className="mt-4 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-3 space-y-1">
+                  <div className="mt-4 rounded-lg border border-warning-300 dark:border-warning-700 bg-warning-50 dark:bg-warning-900/20 p-3 space-y-1">
                     {p.warnings.map((w) => (
-                      <p key={w} className="text-xs text-amber-800 dark:text-amber-300 flex gap-1.5">
+                      <p key={w} className="text-xs text-warning-800 dark:text-warning-300 flex gap-1.5">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {w}
                       </p>
                     ))}
@@ -534,7 +534,7 @@ export function RollbackDialog({
               </>
             )}
             {run.isError && (
-              <p className="text-sm text-red-600 dark:text-red-400 mt-3">{(run.error as Error).message}</p>
+              <p className="text-sm text-danger-700 dark:text-danger-400 mt-3">{(run.error as Error).message}</p>
             )}
           </>
         )}
@@ -548,12 +548,12 @@ export function RollbackDialog({
               </p>
             )}
             {finished && ok && (
-              <p className="flex items-center gap-2 text-green-700 dark:text-green-400">
+              <p className="flex items-center gap-2 text-success-700 dark:text-success-400">
                 <CheckCircle className="w-4 h-4" /> Rolled back. v{p?.target.version}'s code is live.
               </p>
             )}
             {finished && !ok && (
-              <div className="text-red-700 dark:text-red-400">
+              <div className="text-danger-700 dark:text-danger-400">
                 <p className="flex items-center gap-2">
                   <XCircle className="w-4 h-4" /> Rollback {pipeline.data?.status}.
                 </p>
@@ -567,7 +567,7 @@ export function RollbackDialog({
           {(!runId || finished) && (
             <button
               onClick={onClose}
-              className="px-4 py-2 text-sm rounded-lg border border-gray-300 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/20"
+              className="btn-secondary px-4 py-2 text-sm"
             >
               {finished ? 'Close' : 'Cancel'}
             </button>
@@ -576,7 +576,7 @@ export function RollbackDialog({
             <button
               onClick={() => run.mutate()}
               disabled={!p || run.isPending}
-              className="px-4 py-2 text-sm rounded-lg bg-amber-600 text-white hover:bg-amber-500 disabled:opacity-50"
+              className="btn-secondary"
             >
               {run.isPending ? 'Starting…' : p ? `Roll back to v${p.target.version}` : 'Roll back'}
             </button>

@@ -103,13 +103,13 @@ export default function MembersPanel({ resourceType, resourceId, availableRoles 
           <button
             onClick={() => addMut.mutate()}
             disabled={!email || addMut.isPending}
-            className="bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700 disabled:opacity-50"
+            className="btn-primary px-4 py-2 text-sm"
           >
             {addMut.isPending ? 'Adding...' : 'Add'}
           </button>
         </div>
         {addMut.isError && (
-          <p className="text-red-600 text-sm mt-2">{(addMut.error as Error).message}</p>
+          <p className="text-danger-700 text-sm mt-2 dark:text-danger-400">{(addMut.error as Error).message}</p>
         )}
       </div>
 
@@ -156,7 +156,7 @@ export default function MembersPanel({ resourceType, resourceId, availableRoles 
                         <button
                           onClick={() => removeMut.mutate(m.user_id)}
                           disabled={removeMut.isPending}
-                          className="text-red-600 text-xs font-medium hover:text-red-800"
+                          className="text-danger-700 text-xs font-medium hover:text-danger-800 dark:text-danger-400 dark:hover:text-danger-300"
                         >
                           Confirm
                         </button>
@@ -170,7 +170,7 @@ export default function MembersPanel({ resourceType, resourceId, availableRoles 
                     ) : (
                       <button
                         onClick={() => setConfirmRemove(m.id)}
-                        className="text-gray-400 dark:text-gray-500 hover:text-red-600 transition-colors"
+                        className="text-gray-400 dark:text-gray-500 hover:text-danger-700 transition-colors"
                         title="Remove member"
                       >
                         <Trash2 className="w-4 h-4" />

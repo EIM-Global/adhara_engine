@@ -1,20 +1,21 @@
 import { useAuth } from 'react-oidc-context'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { Server, LogIn, AlertTriangle, Terminal, Key, Copy, Check, Sparkles } from 'lucide-react'
+import { LogIn, AlertTriangle, Terminal, Key, Copy, Check, Sparkles } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { OIDC_ENABLED, useTokenAuth } from '../auth/AuthProvider'
+import { BrandMark } from '../components/brand/BrandMark'
 
 function SetupGuide() {
   return (
     <div className="w-full max-w-lg mx-auto mt-8">
-      <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-6">
+      <div className="rounded-2xl border border-warning-500/20 bg-warning-500/5 p-6">
         <div className="flex items-center gap-3 mb-4">
-          <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0" />
-          <h3 className="font-semibold text-amber-300" style={{ fontFamily: 'var(--font-display)' }}>
+          <AlertTriangle className="w-5 h-5 text-warning-400 flex-shrink-0" />
+          <h3 className="font-semibold text-warning-300" style={{ fontFamily: 'var(--font-display)' }}>
             Authentication Not Configured
           </h3>
         </div>
-        <p className="text-sm text-gray-400 mb-5 leading-relaxed">
+        <p className="text-sm text-ink-3 mb-5 leading-relaxed">
           Adhara Engine uses Zitadel for OIDC authentication. Follow these steps to get set up:
         </p>
 
@@ -46,27 +47,27 @@ function SetupGuide() {
             },
           ].map(({ step, title, cmd, desc }) => (
             <div key={step} className="flex gap-3">
-              <div className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-500/20 border border-blue-500/30 flex items-center justify-center">
-                <span className="text-xs font-bold text-blue-400">{step}</span>
+              <div className="flex-shrink-0 w-6 h-6 rounded-full bg-accent-500/20 border border-accent-500/30 flex items-center justify-center">
+                <span className="text-xs font-bold text-accent-400">{step}</span>
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-sm font-medium text-gray-200">{title}</div>
+                <div className="text-sm font-medium text-ink">{title}</div>
                 <code
-                  className="block mt-1 px-3 py-1.5 rounded-lg bg-black/40 border border-white/5 text-xs text-emerald-400 overflow-x-auto"
+                  className="block mt-1 px-3 py-1.5 rounded-lg bg-black/40 border border-line text-xs text-success-400 overflow-x-auto"
                   style={{ fontFamily: 'var(--font-mono)' }}
                 >
                   $ {cmd}
                 </code>
-                <div className="text-xs text-gray-500 mt-1">{desc}</div>
+                <div className="text-xs text-ink-4 mt-1">{desc}</div>
               </div>
             </div>
           ))}
         </div>
 
-        <div className="mt-5 pt-4 border-t border-white/5">
-          <div className="flex items-center gap-2 text-xs text-gray-500">
+        <div className="mt-5 pt-4 border-t border-line">
+          <div className="flex items-center gap-2 text-xs text-ink-4">
             <Terminal className="w-3 h-3" />
-            <span>See <code className="text-gray-400" style={{ fontFamily: 'var(--font-mono)' }}>README.md</code> for full setup documentation</span>
+            <span>See <code className="text-ink-3" style={{ fontFamily: 'var(--font-mono)' }}>README.md</code> for full setup documentation</span>
           </div>
         </div>
       </div>
@@ -103,10 +104,36 @@ function ConnectionStatus() {
     <div className="flex items-center justify-center gap-4 mt-6">
       {items.map(({ label, ok }) => (
         <div key={label} className="flex items-center gap-1.5">
-          <span className={`w-1.5 h-1.5 rounded-full ${ok === null ? 'bg-gray-600 animate-pulse' : ok ? 'bg-emerald-400' : 'bg-red-400'}`} />
-          <span className="text-[11px] text-gray-500">{label}</span>
+          <span className={`w-1.5 h-1.5 rounded-full ${ok === null ? 'bg-gray-600 animate-pulse' : ok ? 'bg-success-400' : 'bg-danger-400'}`} />
+          <span className="text-[11px] text-ink-4">{label}</span>
         </div>
       ))}
+    </div>
+  )
+}
+
+
+// ── Shared sign-in page shell (always dark, celestial background) ──
+
+function AuthShell({ children, below }: { children: React.ReactNode; below?: React.ReactNode }) {
+  return (
+    <div className="dark min-h-screen bg-celestial text-ink-2 flex flex-col items-center justify-center px-6 py-12">
+      <div className="w-full max-w-md">
+        <div className="text-center mb-10">
+          <BrandMark size={56} className="mx-auto mb-6 drop-shadow-[0_0_24px_rgba(214,172,58,0.35)]" />
+          <h1 className="font-display text-[2rem] leading-tight font-semibold tracking-tight text-white">
+            Adhara <span className="text-gold-gradient">Engine</span>
+          </h1>
+          <p className="text-ink-3 mt-2 text-sm">Self-hosted deployment platform</p>
+        </div>
+        <div className="card border-gold-gradient p-8 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)]">
+          {children}
+        </div>
+        {below}
+        <p className="text-center mt-10 text-[11px] text-ink-4">
+          © 2026 EIM Global Solutions, LLC
+        </p>
+      </div>
     </div>
   )
 }
@@ -149,37 +176,34 @@ function SetupClaim({ status, onUseToken, onDone }: { status: ClaimStatus; onUse
     }
   }
 
-  const inputCls = `w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/10 text-white placeholder-gray-600
-                    focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500/40 text-sm`
+  const inputCls = 'input py-2.5'
 
   if (token) {
     return (
       <div className="space-y-4" data-testid="claim-token">
-        <p className="text-sm text-gray-300 leading-relaxed">
-          This engine is yours. Below is your <strong>admin API token</strong>: it is shown only once
+        <p className="text-sm text-ink-2 leading-relaxed">
+          This engine is yours. Below is your <strong className="text-ink">admin API token</strong>: it is shown only once
           and gives full control. Save it in your password manager now.
         </p>
         <div className="flex items-center gap-2">
-          <code className="flex-1 break-all text-xs text-emerald-300 bg-black/40 border border-white/10 rounded-xl px-3 py-2.5"
-                style={{ fontFamily: 'var(--font-mono)' }}>{token}</code>
+          <code className="flex-1 break-all font-mono text-xs text-accent-200 panel-inset px-3 py-2.5">{token}</code>
           <button
             type="button"
             onClick={() => { navigator.clipboard?.writeText(token); setCopied(true) }}
-            className="p-2.5 rounded-xl border border-white/10 text-gray-300 hover:bg-white/5"
+            className="btn-secondary px-3 py-2.5"
             title="Copy"
           >
-            {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+            {copied ? <Check className="w-4 h-4 text-success-400" /> : <Copy className="w-4 h-4" />}
           </button>
         </div>
-        <label className="flex items-center gap-2 text-sm text-gray-400 cursor-pointer">
+        <label className="flex items-center gap-2 text-sm text-ink-3 cursor-pointer">
           <input type="checkbox" checked={saved} onChange={e => setSaved(e.target.checked)} />
           I have saved the token
         </label>
         <button
           disabled={!saved}
           onClick={() => onDone(token)}
-          className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold
-                     hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="btn-primary btn-lg w-full"
         >
           Continue to setup
         </button>
@@ -189,39 +213,37 @@ function SetupClaim({ status, onUseToken, onDone }: { status: ClaimStatus; onUse
 
   return (
     <form onSubmit={claim} className="space-y-4" data-testid="claim-form">
-      <div className="flex items-start gap-2 text-sm text-gray-300">
-        <Sparkles className="w-4 h-4 text-blue-400 mt-0.5 shrink-0" />
+      <div className="flex items-start gap-2 text-sm text-ink-2">
+        <Sparkles className="w-4 h-4 text-accent-400 mt-0.5 shrink-0" />
         <p>
-          <strong>Set up this engine.</strong> Enter the setup code
+          <strong className="text-ink">Set up this engine.</strong> Enter the setup code
           {status.hint ? <> — {status.hint}</> : null} — to create the first admin account.
         </p>
       </div>
       <div>
-        <label htmlFor="setup-code" className="block text-xs font-medium text-gray-400 mb-1.5">Setup code</label>
+        <label htmlFor="setup-code" className="field-label">Setup code</label>
         <input id="setup-code" value={code} onChange={e => setCode(e.target.value)} autoFocus required
                className={inputCls} style={{ fontFamily: 'var(--font-mono)' }} autoComplete="off" />
       </div>
       <div>
-        <label htmlFor="owner-email" className="block text-xs font-medium text-gray-400 mb-1.5">Your email (optional)</label>
+        <label htmlFor="owner-email" className="field-label">Your email (optional)</label>
         <input id="owner-email" type="email" value={email} onChange={e => setEmail(e.target.value)}
                className={inputCls} placeholder="you@company.com" />
       </div>
       <button
         type="submit"
         disabled={busy}
-        className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold
-                   hover:bg-blue-500 active:bg-blue-700 transition-colors disabled:opacity-50"
-        style={{ fontFamily: 'var(--font-display)' }}
+        className="btn-primary btn-lg w-full"
       >
         <Key className="w-5 h-5" /> {busy ? 'Checking…' : 'Set up engine'}
       </button>
       {error && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/20">
-          <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
-          <p className="text-sm text-red-300">{error}</p>
+        <div className="callout-danger flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-danger-400 flex-shrink-0 mt-0.5" />
+          <p>{error}</p>
         </div>
       )}
-      <button type="button" onClick={onUseToken} className="w-full text-xs text-gray-500 hover:text-gray-300">
+      <button type="button" onClick={onUseToken} className="w-full text-xs text-ink-3 hover:text-ink underline-offset-4 hover:underline">
         I already have an API token
       </button>
     </form>
@@ -279,26 +301,7 @@ function TokenLogin() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-center px-6 relative noise-overlay bg-grid">
-      <div className="relative z-10 w-full max-w-lg">
-        {/* Logo + Title */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-blue-600/10 border border-blue-500/20 mb-6">
-            <Server className="w-8 h-8 text-blue-400" />
-          </div>
-          <h1
-            className="text-4xl font-bold text-white tracking-tight"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            Adhara Engine
-          </h1>
-          <p className="text-gray-500 mt-2 text-sm">
-            Self-hosted deployment platform
-          </p>
-        </div>
-
-        {/* Token Sign In Card */}
-        <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] backdrop-blur-sm p-8">
+    <AuthShell>
           {claimStatus?.available && !useToken ? (
             <SetupClaim
               status={claimStatus}
@@ -306,13 +309,13 @@ function TokenLogin() {
               onDone={(t) => { setAfter('/setup'); login(t) }}
             />
           ) : (<>
-          <p className="text-gray-400 text-center text-sm mb-6 leading-relaxed">
+          <p className="text-ink-3 text-center text-sm mb-6 leading-relaxed">
             Enter your API token to manage sites, deployments, and infrastructure.
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="token" className="block text-xs font-medium text-gray-400 mb-1.5">
+              <label htmlFor="token" className="field-label">
                 API Token
               </label>
               <input
@@ -322,8 +325,7 @@ function TokenLogin() {
                 onChange={e => setToken(e.target.value)}
                 placeholder="ae_..."
                 autoFocus
-                className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/10 text-white placeholder-gray-600
-                           focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500/40 text-sm"
+                className="input py-2.5"
                 style={{ fontFamily: 'var(--font-mono)' }}
               />
             </div>
@@ -331,9 +333,7 @@ function TokenLogin() {
             <button
               type="submit"
               disabled={checking}
-              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold
-                         hover:bg-blue-500 active:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              style={{ fontFamily: 'var(--font-display)' }}
+              className="btn-primary btn-lg w-full"
             >
               <Key className="w-5 h-5" />
               {checking ? 'Verifying...' : 'Sign In with Token'}
@@ -341,29 +341,20 @@ function TokenLogin() {
           </form>
 
           {error && (
-            <div className="mt-4 flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/20">
-              <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-red-300">{error}</p>
+            <div className="mt-4 callout-danger flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-danger-400 flex-shrink-0 mt-0.5" />
+              <p>{error}</p>
             </div>
           )}
 
-          <div className="mt-5 pt-4 border-t border-white/5">
-            <div className="flex items-center gap-2 text-xs text-gray-500">
+          <div className="mt-5 pt-4 border-t border-line">
+            <div className="flex items-center gap-2 text-xs text-ink-4">
               <Terminal className="w-3 h-3" />
-              <span>Generate a token with <code className="text-gray-400" style={{ fontFamily: 'var(--font-mono)' }}>make token</code></span>
+              <span>Generate a token with <code className="text-ink-3" style={{ fontFamily: 'var(--font-mono)' }}>make token</code></span>
             </div>
           </div>
           </>)}
-        </div>
-
-        {/* Footer */}
-        <div className="text-center mt-8">
-          <p className="text-[11px] text-gray-600">
-            Copyright 2026 EIM Global Solutions, LLC
-          </p>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   )
 }
 
@@ -388,36 +379,15 @@ function OidcLogin() {
   const isConfigError = !import.meta.env.VITE_OIDC_CLIENT_ID
 
   return (
-    <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-center px-6 relative noise-overlay bg-grid">
-      <div className="relative z-10 w-full max-w-lg">
-        {/* Logo + Title */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-blue-600/10 border border-blue-500/20 mb-6">
-            <Server className="w-8 h-8 text-blue-400" />
-          </div>
-          <h1
-            className="text-4xl font-bold text-white tracking-tight"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            Adhara Engine
-          </h1>
-          <p className="text-gray-500 mt-2 text-sm">
-            Self-hosted deployment platform
-          </p>
-        </div>
-
-        {/* Sign In Card */}
-        <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] backdrop-blur-sm p-8">
-          <p className="text-gray-400 text-center text-sm mb-6 leading-relaxed">
+    <AuthShell below={<><ConnectionStatus />{(isFetchError || isConfigError) && <SetupGuide />}</>}>
+          <p className="text-ink-3 text-center text-sm mb-6 leading-relaxed">
             Sign in with your organization credentials to manage sites, deployments, and infrastructure.
           </p>
 
           <button
             onClick={() => auth.signinRedirect()}
             disabled={auth.isLoading}
-            className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold
-                       hover:bg-blue-500 active:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            style={{ fontFamily: 'var(--font-display)' }}
+            className="btn-primary btn-lg w-full"
           >
             <LogIn className="w-5 h-5" />
             {auth.isLoading ? 'Redirecting...' : 'Sign In with SSO'}
@@ -425,36 +395,21 @@ function OidcLogin() {
 
           {/* Error display */}
           {isCryptoError && (
-            <div className="mt-4 flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
-              <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-amber-300">
+            <div className="mt-4 callout-warning flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-warning-400 flex-shrink-0 mt-0.5" />
+              <p>
                 HTTPS required for sign-in. Configure a domain and run{' '}
-                <code className="text-amber-200">sudo bash scripts/adhara-secure.sh</code>
+                <code className="text-warning-200">sudo bash scripts/adhara-secure.sh</code>
               </p>
             </div>
           )}
           {hasError && !isFetchError && !isConfigError && !isCryptoError && (
-            <div className="mt-4 flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/20">
-              <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-red-300">{authError?.message}</p>
+            <div className="mt-4 callout-danger flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-danger-400 flex-shrink-0 mt-0.5" />
+              <p>{authError?.message}</p>
             </div>
           )}
-        </div>
-
-        {/* Connection status indicators */}
-        <ConnectionStatus />
-
-        {/* Setup guide when auth backend is not reachable */}
-        {(isFetchError || isConfigError) && <SetupGuide />}
-
-        {/* Footer */}
-        <div className="text-center mt-8">
-          <p className="text-[11px] text-gray-600">
-            Copyright 2026 EIM Global Solutions, LLC
-          </p>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   )
 }
 

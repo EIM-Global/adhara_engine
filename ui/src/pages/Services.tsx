@@ -42,13 +42,13 @@ function StatusDot({ status, health }: { status: string; health: string | null }
   let label = status;
 
   if (isRunning && isHealthy) {
-    color = 'bg-green-500';
+    color = 'bg-success-500';
     label = 'healthy';
   } else if (isRunning && isUnhealthy) {
-    color = 'bg-red-500';
+    color = 'bg-danger-500';
     label = 'unhealthy';
   } else if (isRunning) {
-    color = 'bg-green-500';
+    color = 'bg-success-500';
     label = 'running';
   } else if (status === 'exited') {
     color = 'bg-gray-400';
@@ -58,7 +58,7 @@ function StatusDot({ status, health }: { status: string; health: string | null }
   return (
     <div className="flex items-center gap-2">
       <span className={`inline-block w-2.5 h-2.5 rounded-full ${color} ${isRunning ? 'animate-pulse' : ''}`} />
-      <span className={`text-xs font-medium ${isRunning ? 'text-green-700 dark:text-green-400' : 'text-gray-500 dark:text-gray-400'}`}>
+      <span className={`text-xs font-medium ${isRunning ? 'text-success-700 dark:text-success-400' : 'text-gray-500 dark:text-gray-400'}`}>
         {label}
       </span>
     </div>
@@ -87,19 +87,19 @@ function CredentialsBadge({ username, password }: { username: string; password: 
   };
 
   return (
-    <div className="mt-3 flex items-center gap-3 bg-amber-50 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-700 rounded-lg px-3 py-2">
-      <KeyRound className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+    <div className="mt-3 flex items-center gap-3 bg-warning-50 border border-warning-200 dark:bg-warning-900/20 dark:border-warning-700 rounded-lg px-3 py-2">
+      <KeyRound className="w-3.5 h-3.5 text-warning-700 dark:text-warning-400 flex-shrink-0" />
       <div className="flex items-center gap-3 text-xs flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
-          <span className="text-amber-700 dark:text-amber-400 font-medium">User:</span>
+          <span className="text-warning-700 dark:text-warning-400 font-medium">User:</span>
           <code className="text-gray-800 dark:text-gray-200 font-mono">{username}</code>
           <button onClick={() => handleCopy(username, 'user')} className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300" title="Copy username">
-            {copied === 'user' ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+            {copied === 'user' ? <Check className="w-3 h-3 text-success-700 dark:text-success-400" /> : <Copy className="w-3 h-3" />}
           </button>
         </div>
         {password && (
           <div className="flex items-center gap-1.5">
-            <span className="text-amber-700 dark:text-amber-400 font-medium">Pass:</span>
+            <span className="text-warning-700 dark:text-warning-400 font-medium">Pass:</span>
             <code className="text-gray-800 dark:text-gray-200 font-mono">
               {showPassword ? password : '\u2022'.repeat(Math.min(password.length, 12))}
             </code>
@@ -107,7 +107,7 @@ function CredentialsBadge({ username, password }: { username: string; password: 
               {showPassword ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
             </button>
             <button onClick={() => handleCopy(password, 'pass')} className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300" title="Copy password">
-              {copied === 'pass' ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+              {copied === 'pass' ? <Check className="w-3 h-3 text-success-700 dark:text-success-400" /> : <Copy className="w-3 h-3" />}
             </button>
           </div>
         )}
@@ -180,7 +180,7 @@ function ServiceCard({ service }: { service: ServiceInfo }) {
               href={service.management_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 border border-blue-200 dark:border-blue-800 rounded px-2.5 py-1.5 hover:bg-blue-50 dark:hover:bg-blue-900/30 active:bg-blue-100 transition-colors"
+              className="btn-secondary inline-flex items-center gap-1 text-xs px-2.5 py-1.5"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               {service.management_label || 'Open'}
@@ -188,7 +188,7 @@ function ServiceCard({ service }: { service: ServiceInfo }) {
           )}
           <button
             onClick={handleToggleLogs}
-            className="inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 border dark:border-gray-600 rounded px-2.5 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-700 active:bg-gray-200 dark:active:bg-gray-600 transition-colors"
+            className="btn-secondary inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 px-2.5 py-1.5 active:bg-gray-200 dark:active:bg-gray-600"
           >
             {showLogs ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             Logs
@@ -196,7 +196,7 @@ function ServiceCard({ service }: { service: ServiceInfo }) {
           <button
             onClick={() => restartMut.mutate()}
             disabled={restartMut.isPending || service.status !== 'running'}
-            className="inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 border dark:border-gray-600 rounded px-2.5 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-700 active:bg-gray-200 dark:active:bg-gray-600 transition-colors disabled:opacity-40"
+            className="btn-secondary inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 px-2.5 py-1.5 active:bg-gray-200 dark:active:bg-gray-600 disabled:opacity-40"
           >
             <RotateCw className={`w-3.5 h-3.5 ${restartMut.isPending ? 'animate-spin' : ''}`} />
             {restartMut.isPending ? 'Restarting...' : 'Restart'}
@@ -217,7 +217,7 @@ function ServiceCard({ service }: { service: ServiceInfo }) {
               <Play className="w-3 h-3" /> {logsFetching ? 'Loading...' : 'Refresh'}
             </button>
           </div>
-          <div className="bg-gray-900 text-green-400 p-3 font-mono text-xs overflow-auto max-h-[300px]">
+          <div className="bg-gray-950 text-gray-200 ring-1 ring-white/5 p-3 font-mono text-xs overflow-auto max-h-[300px]">
             {logsData?.lines?.map((line, i) => (
               <div key={i} className="leading-5 whitespace-pre">{line}</div>
             )) ?? (
@@ -253,7 +253,7 @@ export default function Services() {
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-heading text-2xl">Services</h1>
+          <h1 className="page-title">Services</h1>
           <p className="text-sm text-muted mt-1">
             {totalRunning}/{services.length} running
             {totalHealthy > 0 && ` \u00b7 ${totalHealthy} healthy`}

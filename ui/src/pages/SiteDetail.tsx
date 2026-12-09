@@ -204,7 +204,7 @@ export default function SiteDetail() {
 
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl text-heading">{site?.name ?? '...'}</h1>
+          <h1 className="page-title">{site?.name ?? '...'}</h1>
           <div className="flex items-center gap-3 mt-1">
             <span className="text-xs text-faint font-mono">{site?.slug}</span>
             {site && <StatusBadge status={liveStatus} />}
@@ -215,7 +215,7 @@ export default function SiteDetail() {
             <button
               onClick={() => setRollbackOpen(true)}
               title="Put back the previous good release"
-              className="flex items-center gap-1.5 border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400 px-3 py-2 rounded-lg text-sm hover:bg-amber-50 dark:hover:bg-amber-900/20 active:bg-amber-100"
+              className="btn-secondary flex items-center gap-1.5 px-3 py-2 text-sm"
             >
               <RotateCcw className="w-4 h-4" /> Roll back
             </button>
@@ -226,14 +226,14 @@ export default function SiteDetail() {
               <button
                 onClick={() => restartMut.mutate()}
                 disabled={restartMut.isPending}
-                className="flex items-center gap-1.5 bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700 active:bg-green-800 disabled:opacity-50"
+                className="btn-primary flex items-center gap-1.5 px-4 py-2 text-sm"
               >
                 <Play className="w-4 h-4" /> {restartMut.isPending ? 'Starting...' : 'Start'}
               </button>
               <button
                 onClick={() => deployMut.mutate()}
                 disabled={deployMut.isPending}
-                className="flex items-center gap-1.5 border border-blue-300 dark:border-blue-600 text-blue-600 dark:text-blue-400 px-3 py-2 rounded-lg text-sm hover:bg-blue-50 dark:hover:bg-blue-900/20 active:bg-blue-100 disabled:opacity-50"
+                className="btn-primary flex items-center gap-1.5 px-3 py-2 text-sm"
               >
                 <Rocket className="w-4 h-4" /> {deployMut.isPending ? 'Building...' : 'Rebuild & Deploy'}
               </button>
@@ -244,14 +244,14 @@ export default function SiteDetail() {
               <button
                 onClick={() => restartMut.mutate()}
                 disabled={restartMut.isPending}
-                className="flex items-center gap-1.5 border border-blue-300 dark:border-blue-600 text-blue-600 dark:text-blue-400 px-3 py-2 rounded-lg text-sm hover:bg-blue-50 dark:hover:bg-blue-900/20 active:bg-blue-100 disabled:opacity-50"
+                className="btn-secondary flex items-center gap-1.5 px-3 py-2 text-sm"
               >
                 <RotateCw className="w-4 h-4" /> {restartMut.isPending ? 'Restarting...' : 'Restart'}
               </button>
               <button
                 onClick={() => stopMut.mutate()}
                 disabled={stopMut.isPending}
-                className="flex items-center gap-1.5 border border-red-300 dark:border-red-600 text-red-600 dark:text-red-400 px-3 py-2 rounded-lg text-sm hover:bg-red-50 dark:hover:bg-red-900/20 active:bg-red-100 disabled:opacity-50"
+                className="btn-danger-outline flex items-center gap-1.5 px-3 py-2 text-sm"
               >
                 <Square className="w-4 h-4" /> {stopMut.isPending ? 'Stopping...' : 'Stop'}
               </button>
@@ -327,11 +327,11 @@ function SiteUrlBar({ url }: { url: string }) {
       <code className="flex-1 text-sm font-mono text-label truncate">{url}</code>
       <button
         onClick={handleCopy}
-        className="flex items-center gap-1 text-xs text-muted hover:text-gray-700 dark:hover:text-gray-300 border dark:border-gray-600 rounded px-2.5 py-1.5 hover:bg-white dark:hover:bg-gray-700 active:bg-gray-200 transition-colors"
+        className="btn-secondary flex items-center gap-1 text-xs text-muted hover:text-gray-700 dark:hover:text-gray-300 px-2.5 py-1.5 hover:bg-white active:bg-gray-200"
         title="Copy URL"
       >
         {copied ? (
-          <Check className="w-3.5 h-3.5 text-green-500" />
+          <Check className="w-3.5 h-3.5 text-success-700 dark:text-success-400" />
         ) : (
           <Copy className="w-3.5 h-3.5" />
         )}
@@ -341,7 +341,7 @@ function SiteUrlBar({ url }: { url: string }) {
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex items-center gap-1 text-xs text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded px-2.5 py-1.5 transition-colors"
+        className="btn-primary flex items-center gap-1 text-xs px-2.5 py-1.5"
       >
         <ExternalLink className="w-3.5 h-3.5" /> Open
       </a>
@@ -362,7 +362,7 @@ function CopyButton({ text }: { text: string }) {
       className="text-faint hover:text-gray-600 dark:hover:text-gray-300"
       title="Copy to clipboard"
     >
-      {copied ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
+      {copied ? <Check className="w-3.5 h-3.5 text-success-700 dark:text-success-400" /> : <Copy className="w-3.5 h-3.5" />}
     </button>
   );
 }
@@ -397,12 +397,12 @@ function OverviewTab({ site, containerStatus }: { site: any; containerStatus: an
             <div className="flex items-center gap-2">
               <span
                 className={`inline-block w-2.5 h-2.5 rounded-full ${
-                  isRunning ? 'bg-green-500 animate-pulse' : isDown ? 'bg-gray-400' : 'bg-yellow-500'
+                  isRunning ? 'bg-success-500 animate-pulse' : isDown ? 'bg-gray-400' : 'bg-warning-500'
                 }`}
               />
               <span
                 className={`text-sm font-medium ${
-                  isRunning ? 'text-green-700' : isDown ? 'text-gray-500' : 'text-yellow-700'
+                  isRunning ? 'text-success-700' : isDown ? 'text-gray-500' : 'text-warning-700'
                 }`}
               >
                 {isRunning ? 'Running' : isDown ? 'Not Running' : cStatus}
@@ -426,7 +426,7 @@ function OverviewTab({ site, containerStatus }: { site: any; containerStatus: an
       {/* Deploy Updates — contextual instructions per source type */}
       <div className="card p-5">
         <h3 className="text-heading mb-3 flex items-center gap-2">
-          <Rocket className="w-4 h-4 text-blue-400" />
+          <Rocket className="w-4 h-4 text-accent-700 dark:text-accent-400" />
           Deploy Updates
         </h3>
 
@@ -440,11 +440,11 @@ function OverviewTab({ site, containerStatus }: { site: any; containerStatus: an
             {site.auto_deploy && site.git_provider && (
               <div className="text-xs text-muted p-3 rounded-lg bg-black/10 border border-white/5">
                 <p className="font-medium text-heading mb-1">Webhook URL</p>
-                <code className="text-emerald-400">{`${window.location.origin}/api/v1/webhooks/${site.git_provider}`}</code>
+                <code className="text-success-700 dark:text-success-400">{`${window.location.origin}/api/v1/webhooks/${site.git_provider}`}</code>
               </div>
             )}
             {!site.git_token && (
-              <p className="text-xs text-amber-400">
+              <p className="text-xs text-warning-700 dark:text-warning-400">
                 <AlertCircle className="w-3 h-3 inline mr-1" />
                 No deploy token configured. Private repos will fail to clone. Add one in the Git tab.
               </p>
@@ -455,7 +455,7 @@ function OverviewTab({ site, containerStatus }: { site: any; containerStatus: an
         {site.source_type === 'docker_image' && (
           <div className="space-y-3">
             <p className="text-sm text-muted">Build and push a new image, then click <strong>Rebuild &amp; Deploy</strong> above.</p>
-            <pre className="bg-gray-900 text-green-400 font-mono text-xs rounded p-3 overflow-x-auto whitespace-pre">{`# Build and push your updated image
+            <pre className="bg-gray-950 text-gray-200 ring-1 ring-white/5 font-mono text-xs rounded p-3 overflow-x-auto whitespace-pre">{`# Build and push your updated image
 docker build -t ${registryHost}/${site.slug}:latest .
 docker push ${registryHost}/${site.slug}:latest
 
@@ -470,7 +470,7 @@ adhara-engine site deploy <tenant>/<workspace>/${site.slug}`}</pre>
               Push a new image tag to the registry, then click <strong>Rebuild &amp; Deploy</strong> above.
             </p>
             {site.source_url && (
-              <pre className="bg-gray-900 text-green-400 font-mono text-xs rounded p-3 overflow-x-auto whitespace-pre">{`# Current image: ${site.source_url}
+              <pre className="bg-gray-950 text-gray-200 ring-1 ring-white/5 font-mono text-xs rounded p-3 overflow-x-auto whitespace-pre">{`# Current image: ${site.source_url}
 # Push an updated tag, then redeploy:
 adhara-engine site deploy <tenant>/<workspace>/${site.slug}`}</pre>
             )}
@@ -504,8 +504,8 @@ const STAGE_DEFS: StageConfig[] = [
     id: 'source',
     label: 'Source',
     icon: GitBranch,
-    color: 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700',
-    activeColor: 'bg-slate-100 dark:bg-slate-800 border-slate-400 dark:border-slate-500 ring-2 ring-slate-200 dark:ring-slate-700',
+    color: 'bg-gray-50 dark:bg-gray-800/50 border-gray-200 dark:border-gray-700',
+    activeColor: 'bg-gray-100 dark:bg-gray-800 border-gray-400 dark:border-gray-500 ring-2 ring-gray-200 dark:ring-gray-700',
     description: 'Where the code comes from',
     appliesTo: ['git_repo', 'docker_image', 'docker_registry', 'upload'],
   },
@@ -513,8 +513,8 @@ const STAGE_DEFS: StageConfig[] = [
     id: 'scan',
     label: 'Scan',
     icon: Shield,
-    color: 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800',
-    activeColor: 'bg-amber-100 dark:bg-amber-900/40 border-amber-400 dark:border-amber-600 ring-2 ring-amber-200 dark:ring-amber-800',
+    color: 'bg-warning-50 dark:bg-warning-900/20 border-warning-200 dark:border-warning-800',
+    activeColor: 'bg-warning-100 dark:bg-warning-900/40 border-warning-400 dark:border-warning-600 ring-2 ring-warning-200 dark:ring-warning-800',
     description: 'Security vulnerability scanning',
     appliesTo: ['git_repo'],
   },
@@ -522,8 +522,8 @@ const STAGE_DEFS: StageConfig[] = [
     id: 'build',
     label: 'Build',
     icon: Container,
-    color: 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800',
-    activeColor: 'bg-blue-100 dark:bg-blue-900/40 border-blue-400 dark:border-blue-600 ring-2 ring-blue-200 dark:ring-blue-800',
+    color: 'bg-accent-50 dark:bg-accent-900/20 border-accent-200 dark:border-accent-800',
+    activeColor: 'bg-accent-100 dark:bg-accent-900/40 border-accent-400 dark:border-accent-600 ring-2 ring-accent-200 dark:ring-accent-800',
     description: 'Build a Docker image from source',
     appliesTo: ['git_repo', 'upload'],
   },
@@ -531,8 +531,8 @@ const STAGE_DEFS: StageConfig[] = [
     id: 'registry',
     label: 'Registry',
     icon: Package,
-    color: 'bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800',
-    activeColor: 'bg-purple-100 dark:bg-purple-900/40 border-purple-400 dark:border-purple-600 ring-2 ring-purple-200 dark:ring-purple-800',
+    color: 'bg-accent-50 dark:bg-accent-900/20 border-accent-200 dark:border-accent-800',
+    activeColor: 'bg-accent-100 dark:bg-accent-900/40 border-accent-400 dark:border-accent-600 ring-2 ring-accent-200 dark:ring-accent-800',
     description: 'Push image to the container registry',
     appliesTo: ['git_repo', 'upload'],
   },
@@ -540,8 +540,8 @@ const STAGE_DEFS: StageConfig[] = [
     id: 'deploy',
     label: 'Deploy',
     icon: Rocket,
-    color: 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800',
-    activeColor: 'bg-green-100 dark:bg-green-900/40 border-green-400 dark:border-green-600 ring-2 ring-green-200 dark:ring-green-800',
+    color: 'bg-success-50 dark:bg-success-900/20 border-success-200 dark:border-success-800',
+    activeColor: 'bg-success-100 dark:bg-success-900/40 border-success-400 dark:border-success-600 ring-2 ring-success-200 dark:ring-success-800',
     description: 'Deploy the container to a target',
     appliesTo: ['git_repo', 'docker_image', 'docker_registry', 'upload'],
   },
@@ -553,7 +553,7 @@ function Toggle({ enabled, onToggle }: { enabled: boolean; onToggle: () => void 
       type="button"
       onClick={onToggle}
       className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-        enabled ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'
+        enabled ? 'bg-accent-solid' : 'bg-gray-300 dark:bg-gray-600'
       }`}
     >
       <span
@@ -686,11 +686,11 @@ function ScanConfigPanel({ siteId, site }: { siteId: string; site?: Site }) {
       <button
         onClick={() => saveMut.mutate()}
         disabled={saveMut.isPending}
-        className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+        className="btn-primary px-3 py-1.5 text-xs"
       >
         {saveMut.isPending ? 'Saving...' : 'Save'}
       </button>
-      {saveMut.isSuccess && <span className="text-xs text-green-600 dark:text-green-400 ml-2">Saved</span>}
+      {saveMut.isSuccess && <span className="text-xs text-success-700 dark:text-success-400 ml-2">Saved</span>}
     </div>
   );
 }
@@ -730,11 +730,11 @@ function BuildConfigPanel({ siteId, site }: { siteId: string; site?: Site }) {
       <button
         onClick={() => saveMut.mutate()}
         disabled={saveMut.isPending}
-        className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+        className="btn-primary px-3 py-1.5 text-xs"
       >
         {saveMut.isPending ? 'Saving...' : 'Save'}
       </button>
-      {saveMut.isSuccess && <span className="text-xs text-green-600 dark:text-green-400 ml-2">Saved</span>}
+      {saveMut.isSuccess && <span className="text-xs text-success-700 dark:text-success-400 ml-2">Saved</span>}
     </div>
   );
 }
@@ -826,11 +826,11 @@ function DeployConfigPanel({ siteId, site }: { siteId: string; site?: Site }) {
       <button
         onClick={() => saveMut.mutate()}
         disabled={saveMut.isPending}
-        className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+        className="btn-primary px-3 py-1.5 text-xs"
       >
         {saveMut.isPending ? 'Saving...' : 'Save'}
       </button>
-      {saveMut.isSuccess && <span className="text-xs text-green-600 dark:text-green-400 ml-2">Saved</span>}
+      {saveMut.isSuccess && <span className="text-xs text-success-700 dark:text-success-400 ml-2">Saved</span>}
     </div>
   );
 }
@@ -888,13 +888,13 @@ function PipelineFlow({ siteId, site }: { siteId: string; site?: Site }) {
               >
                 <Icon className="w-5 h-5" />
                 <span className="text-xs font-semibold">{stage.label}</span>
-                <span className={clsx('text-[10px] leading-tight text-center max-w-[90px] truncate', status.ok ? 'text-muted' : 'text-red-500 font-medium')}>
+                <span className={clsx('text-[10px] leading-tight text-center max-w-[90px] truncate', status.ok ? 'text-muted' : 'text-danger-700 font-medium dark:text-danger-400')}>
                   {dimmed ? 'Disabled' : status.label}
                 </span>
                 {status.ok ? (
-                  <CheckCircle className="w-3 h-3 text-green-500 absolute top-1.5 right-1.5" />
+                  <CheckCircle className="w-3 h-3 text-success-700 absolute top-1.5 right-1.5 dark:text-success-400" />
                 ) : (
-                  <XCircle className="w-3 h-3 text-red-400 absolute top-1.5 right-1.5" />
+                  <XCircle className="w-3 h-3 text-danger-700 dark:text-danger-400 absolute top-1.5 right-1.5" />
                 )}
               </button>
               {i < relevantStages.length - 1 && (
@@ -964,8 +964,8 @@ function PipelinesTab({ siteId, site }: { siteId: string; site?: Site }) {
 
       {/* Info banner for docker_image sites */}
       {isDockerImage && pipelines && pipelines.length > 0 && pipelines.some(p => p.trigger === 'health_rebuild') && (
-        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 rounded-lg px-4 py-3">
-          <p className="text-xs text-amber-800 dark:text-amber-300">
+        <div className="bg-warning-50 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-800/50 rounded-lg px-4 py-3">
+          <p className="text-xs text-warning-800 dark:text-warning-300">
             <strong>Note:</strong> This site uses a pre-built Docker image, so "Health Rebuild" pipeline runs cannot rebuild from source.
             The health monitor now restarts the container instead. You can safely clear the old runs below.
           </p>
@@ -991,7 +991,7 @@ function PipelinesTab({ siteId, site }: { siteId: string; site?: Site }) {
               <button
                 onClick={() => cancelAllMut.mutate()}
                 disabled={cancelAllMut.isPending}
-                className="flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 disabled:opacity-50"
+                className="flex items-center gap-1.5 text-xs text-danger-700 dark:text-danger-400 hover:text-danger-800 dark:hover:text-danger-300 disabled:opacity-50"
               >
                 <Ban className="w-3.5 h-3.5" />
                 {cancelAllMut.isPending ? 'Cancelling...' : `Cancel ${pendingCount} pending`}
@@ -1055,15 +1055,15 @@ function TriggerIcon({ trigger }: { trigger: string }) {
   switch (trigger) {
     case 'git_push':
     case 'webhook':
-      return <GitBranch className="w-4 h-4 text-purple-500" />;
+      return <GitBranch className="w-4 h-4 text-accent-700 dark:text-accent-400" />;
     case 'manual':
-      return <Play className="w-4 h-4 text-blue-500" />;
+      return <Play className="w-4 h-4 text-accent-700 dark:text-accent-400" />;
     case 'retry':
-      return <RefreshCw className="w-4 h-4 text-orange-500" />;
+      return <RefreshCw className="w-4 h-4 text-warning-700 dark:text-warning-400" />;
     case 'health_rebuild':
-      return <RotateCw className="w-4 h-4 text-amber-500" />;
+      return <RotateCw className="w-4 h-4 text-warning-700 dark:text-warning-400" />;
     case 'polling':
-      return <RefreshCw className="w-4 h-4 text-teal-500" />;
+      return <RefreshCw className="w-4 h-4 text-success-700 dark:text-success-400" />;
     default:
       return <Rocket className="w-4 h-4 text-gray-400" />;
   }
@@ -1145,7 +1145,7 @@ function PipelineRow({
                   cancelMut.mutate();
                 }}
                 disabled={cancelMut.isPending}
-                className="flex items-center gap-1 text-xs text-red-600 hover:text-red-800 disabled:opacity-50"
+                className="flex items-center gap-1 text-xs text-danger-700 hover:text-danger-800 disabled:opacity-50 dark:text-danger-400 dark:hover:text-danger-300"
               >
                 <Ban className="w-3.5 h-3.5" /> Cancel
               </button>
@@ -1157,7 +1157,7 @@ function PipelineRow({
                   retryMut.mutate();
                 }}
                 disabled={retryMut.isPending}
-                className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 disabled:opacity-50"
+                className="flex items-center gap-1 text-xs text-accent-700 hover:text-accent-800 dark:text-accent-400 dark:hover:text-accent-300 disabled:opacity-50"
               >
                 <RefreshCw className="w-3.5 h-3.5" /> Retry
               </button>
@@ -1192,11 +1192,11 @@ function PipelineStages({ stages }: { stages: PipelineStage[] }) {
   const stageColor = (status: string) => {
     switch (status) {
       case 'passed':
-        return 'bg-green-500';
+        return 'bg-success-500';
       case 'failed':
-        return 'bg-red-500';
+        return 'bg-danger-500';
       case 'running':
-        return 'bg-blue-500 animate-pulse';
+        return 'bg-accent-500 animate-pulse';
       case 'skipped':
         return 'bg-gray-300';
       case 'pending':
@@ -1208,11 +1208,11 @@ function PipelineStages({ stages }: { stages: PipelineStage[] }) {
   const stageTextColor = (status: string) => {
     switch (status) {
       case 'passed':
-        return 'text-green-700';
+        return 'text-success-700 dark:text-success-400';
       case 'failed':
-        return 'text-red-700';
+        return 'text-danger-700 dark:text-danger-400';
       case 'running':
-        return 'text-blue-700';
+        return 'text-accent-700 dark:text-accent-400';
       case 'skipped':
         return 'text-gray-400';
       case 'pending':
@@ -1251,7 +1251,7 @@ function PipelineStages({ stages }: { stages: PipelineStage[] }) {
                 {stage.logs && (
                   <button
                     onClick={() => setOpenLog(openLog === stage.id ? null : stage.id)}
-                    className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300"
+                    className="text-xs text-accent-700 dark:text-accent-400 hover:text-accent-800 dark:hover:text-accent-300"
                   >
                     {openLog === stage.id ? 'Hide Logs' : 'View Logs'}
                   </button>
@@ -1259,12 +1259,12 @@ function PipelineStages({ stages }: { stages: PipelineStage[] }) {
               </div>
             </div>
             {stage.error && (
-              <p className="mt-2 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded px-2 py-1">
+              <p className="mt-2 text-xs text-danger-700 dark:text-danger-400 bg-danger-50 dark:bg-danger-900/20 rounded px-2 py-1">
                 {stage.error}
               </p>
             )}
             {openLog === stage.id && stage.logs && (
-              <div className="mt-2 bg-gray-900 text-green-400 rounded p-3 font-mono text-xs overflow-auto max-h-64">
+              <div className="mt-2 bg-gray-950 text-gray-200 ring-1 ring-white/5 rounded p-3 font-mono text-xs overflow-auto max-h-64">
                 {stage.logs.split('\n').map((line, i) => (
                   <div key={i} className="leading-5">
                     {line}
@@ -1384,7 +1384,7 @@ function GitConfigTab({ siteId, site }: { siteId: string; site?: Site }) {
             type="button"
             onClick={() => setAutoDeploy(!autoDeploy)}
             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-              autoDeploy ? 'bg-blue-600' : 'bg-gray-300'
+              autoDeploy ? 'bg-accent-solid' : 'bg-gray-300'
             }`}
           >
             <span
@@ -1408,7 +1408,7 @@ function GitConfigTab({ siteId, site }: { siteId: string; site?: Site }) {
             <CopyButton text={webhookSecret} />
             <button
               onClick={regenerateSecret}
-              className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 border dark:border-gray-600 rounded px-3 py-2"
+              className="btn-secondary text-xs text-accent-700 dark:text-accent-400 hover:text-accent-800 dark:hover:text-accent-300 px-3 py-2"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
@@ -1451,7 +1451,7 @@ function GitConfigTab({ siteId, site }: { siteId: string; site?: Site }) {
             />
             <button
               onClick={() => setShowToken(!showToken)}
-              className="text-faint hover:text-gray-600 dark:hover:text-gray-300 border dark:border-gray-600 rounded px-3 py-2"
+              className="btn-secondary text-faint hover:text-gray-600 dark:hover:text-gray-300 px-3 py-2"
             >
               {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
@@ -1463,16 +1463,16 @@ function GitConfigTab({ siteId, site }: { siteId: string; site?: Site }) {
           <button
             onClick={() => saveMut.mutate()}
             disabled={saveMut.isPending}
-            className="bg-blue-600 text-white px-6 py-2 rounded text-sm hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50"
+            className="btn-primary px-6 py-2 text-sm"
           >
             {saveMut.isPending ? 'Saving...' : 'Save Git Config'}
           </button>
         </div>
         {saveMut.isSuccess && (
-          <p className="text-sm text-green-600">Git configuration saved successfully.</p>
+          <p className="text-sm text-success-700 dark:text-success-400">Git configuration saved successfully.</p>
         )}
         {saveMut.isError && (
-          <p className="text-sm text-red-600">
+          <p className="text-sm text-danger-700 dark:text-danger-400">
             Error: {(saveMut.error as Error).message}
           </p>
         )}
@@ -1548,7 +1548,7 @@ function EnvTab({ siteId }: { siteId: string }) {
           <button
             onClick={() => setMut.mutate()}
             disabled={!key || !value}
-            className="bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50"
+            className="btn-primary px-4 py-2 text-sm"
           >
             Add
           </button>
@@ -1574,8 +1574,8 @@ function EnvTab({ siteId }: { siteId: string }) {
                   <span
                     className={`px-2 py-0.5 rounded text-xs ${
                       r.scope === 'build'
-                        ? 'bg-orange-100 text-orange-700'
-                        : 'bg-blue-100 text-blue-700'
+                        ? 'bg-warning-100 text-warning-700'
+                        : 'bg-accent-100 text-accent-700'
                     }`}
                   >
                     {r.scope}
@@ -1584,7 +1584,7 @@ function EnvTab({ siteId }: { siteId: string }) {
                 <td className="px-4 py-3">
                   <button
                     onClick={() => delMut.mutate(r.key)}
-                    className="text-faint hover:text-red-600 dark:hover:text-red-400"
+                    className="text-faint hover:text-danger-700 dark:hover:text-danger-400 dark:hover:text-danger-300"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -1614,15 +1614,15 @@ function DNSRecordTable({ records }: { records: DNSRecord[] }) {
   const isRequired = (purpose: string) => purpose.toLowerCase().startsWith('required');
 
   return (
-    <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-800/50 bg-amber-50/50 dark:bg-amber-900/10 overflow-hidden">
-      <div className="px-3 py-2 bg-amber-100/50 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800/50">
-        <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+    <div className="mt-3 rounded-lg border border-warning-200 dark:border-warning-800/50 bg-warning-50/50 dark:bg-warning-900/10 overflow-hidden">
+      <div className="px-3 py-2 bg-warning-100/50 dark:bg-warning-900/20 border-b border-warning-200 dark:border-warning-800/50">
+        <p className="text-xs font-medium text-warning-800 dark:text-warning-300">
           Add these records at your domain registrar (GoDaddy, Cloudflare, Namecheap, etc.)
         </p>
       </div>
       <table className="w-full text-xs">
         <thead>
-          <tr className="text-left text-amber-700 dark:text-amber-400">
+          <tr className="text-left text-warning-700 dark:text-warning-400">
             <th className="px-3 py-2 font-medium">Type</th>
             <th className="px-3 py-2 font-medium">Name / Host</th>
             <th className="px-3 py-2 font-medium">Value / Target</th>
@@ -1635,32 +1635,32 @@ function DNSRecordTable({ records }: { records: DNSRecord[] }) {
             <tr
               key={i}
               className={clsx(
-                'border-t border-amber-200/50 dark:border-amber-800/30',
+                'border-t border-warning-200/50 dark:border-warning-800/30',
                 !isRecommended(r.purpose) && !isRequired(r.purpose) && 'opacity-60'
               )}
             >
               <td className="px-3 py-2">
                 <span className={clsx(
                   'inline-block px-1.5 py-0.5 rounded text-[10px] font-bold',
-                  r.type === 'A' && 'bg-blue-200 dark:bg-blue-800 text-blue-800 dark:text-blue-200',
-                  r.type === 'CNAME' && 'bg-amber-200 dark:bg-amber-800 text-amber-800 dark:text-amber-200',
-                  r.type === 'TXT' && 'bg-purple-200 dark:bg-purple-800 text-purple-800 dark:text-purple-200',
+                  r.type === 'A' && 'bg-accent-200 dark:bg-accent-800 text-accent-800 dark:text-accent-200',
+                  r.type === 'CNAME' && 'bg-warning-200 dark:bg-warning-800 text-warning-800 dark:text-warning-200',
+                  r.type === 'TXT' && 'bg-accent-200 dark:bg-accent-800 text-accent-800 dark:text-accent-200',
                 )}>
                   {r.type}
                 </span>
               </td>
               <td className="px-3 py-2 font-mono text-body break-all">{r.name}</td>
               <td className="px-3 py-2 font-mono text-body break-all">{r.value}</td>
-              <td className="px-3 py-2 text-amber-700 dark:text-amber-400 max-w-[200px]">
+              <td className="px-3 py-2 text-warning-700 dark:text-warning-400 max-w-[200px]">
                 {isRecommended(r.purpose) && (
                   <span className="inline-flex items-center gap-1">
-                    <CheckCircle className="w-3 h-3 text-green-600 flex-shrink-0" />
+                    <CheckCircle className="w-3 h-3 text-success-700 flex-shrink-0 dark:text-success-400" />
                     {r.purpose}
                   </span>
                 )}
                 {isRequired(r.purpose) && (
                   <span className="inline-flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3 text-amber-600 flex-shrink-0" />
+                    <AlertCircle className="w-3 h-3 text-warning-700 flex-shrink-0 dark:text-warning-400" />
                     {r.purpose}
                   </span>
                 )}
@@ -1675,7 +1675,7 @@ function DNSRecordTable({ records }: { records: DNSRecord[] }) {
           ))}
         </tbody>
       </table>
-      <div className="px-3 py-2 text-[10px] text-amber-600 dark:text-amber-500 border-t border-amber-200/50 dark:border-amber-800/30">
+      <div className="px-3 py-2 text-[10px] text-warning-700 dark:text-warning-400 border-t border-warning-200/50 dark:border-warning-800/30">
         Choose either A or CNAME (not both). TXT record is always required. DNS can take up to 48 hours to propagate.
       </div>
     </div>
@@ -1703,17 +1703,17 @@ function DomainCard({
           <div className={clsx(
             'flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5',
             domain.is_platform
-              ? 'bg-blue-50 dark:bg-blue-900/20'
+              ? 'bg-accent-50 dark:bg-accent-900/20'
               : domain.verified
-                ? 'bg-green-50 dark:bg-green-900/20'
-                : 'bg-amber-50 dark:bg-amber-900/20'
+                ? 'bg-success-50 dark:bg-success-900/20'
+                : 'bg-warning-50 dark:bg-warning-900/20'
           )}>
             {domain.is_platform ? (
-              <Globe className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <Globe className="w-4 h-4 text-accent-700 dark:text-accent-400" />
             ) : domain.verified ? (
-              <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400" />
+              <CheckCircle className="w-4 h-4 text-success-700 dark:text-success-400" />
             ) : (
-              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <AlertCircle className="w-4 h-4 text-warning-700 dark:text-warning-400" />
             )}
           </div>
 
@@ -1725,9 +1725,9 @@ function DomainCard({
             {domain.is_platform ? (
               <p className="text-xs text-muted mt-0.5">Platform subdomain (always active)</p>
             ) : domain.verified ? (
-              <p className="text-xs text-green-600 dark:text-green-400 mt-0.5">DNS verified</p>
+              <p className="text-xs text-success-700 dark:text-success-400 mt-0.5">DNS verified</p>
             ) : (
-              <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">Pending DNS configuration</p>
+              <p className="text-xs text-warning-700 dark:text-warning-400 mt-0.5">Pending DNS configuration</p>
             )}
           </div>
         </div>
@@ -1746,13 +1746,13 @@ function DomainCard({
             <button
               onClick={onVerify}
               disabled={isVerifying}
-              className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 disabled:opacity-50"
+              className="text-xs text-accent-700 dark:text-accent-400 hover:text-accent-800 dark:hover:text-accent-300 disabled:opacity-50"
             >
               {isVerifying ? 'Checking...' : 'Check DNS'}
             </button>
             <button
               onClick={onRemove}
-              className="text-xs text-red-500 hover:text-red-700 dark:hover:text-red-400"
+              className="text-xs text-danger-700 hover:text-danger-700 dark:hover:text-danger-400 dark:text-danger-400 dark:hover:text-danger-300"
             >
               Remove
             </button>
@@ -1792,8 +1792,8 @@ function PlatformDomainCard({ site, platformDomain }: { site?: Site; platformDom
     <div className="card p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
-          <div className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 bg-blue-50 dark:bg-blue-900/20">
-            <Globe className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+          <div className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5 bg-accent-50 dark:bg-accent-900/20">
+            <Globe className="w-4 h-4 text-accent-700 dark:text-accent-400" />
           </div>
           <div className="min-w-0">
             {editing ? (
@@ -1824,7 +1824,7 @@ function PlatformDomainCard({ site, platformDomain }: { site?: Site; platformDom
               <button
                 onClick={() => updateMut.mutate()}
                 disabled={!newSlug || newSlug === slugPart || updateMut.isPending}
-                className="text-xs bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 disabled:opacity-50"
+                className="btn-primary text-xs px-3 py-1"
               >
                 {updateMut.isPending ? 'Saving...' : 'Save'}
               </button>
@@ -1838,7 +1838,7 @@ function PlatformDomainCard({ site, platformDomain }: { site?: Site; platformDom
           ) : (
             <button
               onClick={() => { setNewSlug(slugPart); setEditing(true); }}
-              className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300"
+              className="text-xs text-accent-700 dark:text-accent-400 hover:text-accent-800 dark:hover:text-accent-300"
             >
               Edit
             </button>
@@ -1846,7 +1846,7 @@ function PlatformDomainCard({ site, platformDomain }: { site?: Site; platformDom
         </div>
       </div>
       {updateMut.isError && (
-        <p className="text-xs text-red-600 dark:text-red-400 mt-2">
+        <p className="text-xs text-danger-700 dark:text-danger-400 mt-2">
           {(updateMut.error as Error)?.message ?? 'Failed to update slug'}
         </p>
       )}
@@ -1908,14 +1908,14 @@ function DomainsTab({ siteId, site }: { siteId: string; site?: Site }) {
             <button
               onClick={() => addMut.mutate()}
               disabled={!domain || addMut.isPending}
-              className="bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 flex items-center gap-1.5"
+              className="btn-primary px-4 py-2 text-sm flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
               Add Domain
             </button>
           </div>
           {addMut.isError && (
-            <p className="text-xs text-red-600 dark:text-red-400 mt-2">
+            <p className="text-xs text-danger-700 dark:text-danger-400 mt-2">
               {(addMut.error as Error)?.message ?? 'Failed to add domain'}
             </p>
           )}
@@ -1958,11 +1958,11 @@ function HealthTab({ siteId }: { siteId: string }) {
   const statusColor = (status?: string) => {
     switch (status) {
       case 'healthy':
-        return 'bg-green-100 text-green-700';
+        return 'bg-success-100 text-success-700 dark:text-success-400';
       case 'degraded':
-        return 'bg-yellow-100 text-yellow-700';
+        return 'bg-warning-100 text-warning-700 dark:text-warning-400';
       case 'down':
-        return 'bg-red-100 text-red-700';
+        return 'bg-danger-100 text-danger-700 dark:text-danger-400';
       default:
         return 'bg-gray-100 text-gray-600';
     }
@@ -2022,9 +2022,9 @@ function HealthTab({ siteId }: { siteId: string }) {
                 </td>
                 <td className="px-4 py-3">
                   {evt.healthy ? (
-                    <CheckCircle className="w-4 h-4 text-green-500" />
+                    <CheckCircle className="w-4 h-4 text-success-700 dark:text-success-400" />
                   ) : (
-                    <XCircle className="w-4 h-4 text-red-500" />
+                    <XCircle className="w-4 h-4 text-danger-700 dark:text-danger-400" />
                   )}
                 </td>
                 <td className="px-4 py-3 text-xs text-muted">
@@ -2075,8 +2075,8 @@ function LinkedServicesTab({ siteId }: { siteId: string }) {
   });
 
   const ServiceIcon = ({ type }: { type: string }) => {
-    if (type === 'postgres' || type === 'postgresql') return <Database className="w-4 h-4 text-blue-500" />;
-    if (type === 'redis') return <Zap className="w-4 h-4 text-red-500" />;
+    if (type === 'postgres' || type === 'postgresql') return <Database className="w-4 h-4 text-accent-700 dark:text-accent-400" />;
+    if (type === 'redis') return <Zap className="w-4 h-4 text-danger-700 dark:text-danger-400" />;
     return <Database className="w-4 h-4 text-gray-400" />;
   };
 
@@ -2086,7 +2086,7 @@ function LinkedServicesTab({ siteId }: { siteId: string }) {
         <h3 className="text-heading">Linked Services</h3>
         <button
           onClick={() => setShowAdd(!showAdd)}
-          className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-2 rounded text-sm hover:bg-blue-700"
+          className="btn-primary flex items-center gap-1.5 px-3 py-2 text-sm"
         >
           <Plus className="w-4 h-4" /> Add Service
         </button>
@@ -2107,13 +2107,13 @@ function LinkedServicesTab({ siteId }: { siteId: string }) {
             <button
               onClick={() => createMut.mutate()}
               disabled={createMut.isPending}
-              className="bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700 disabled:opacity-50"
+              className="btn-primary px-4 py-2 text-sm"
             >
               {createMut.isPending ? 'Creating...' : 'Create'}
             </button>
             <button
               onClick={() => setShowAdd(false)}
-              className="border dark:border-gray-600 rounded px-4 py-2 text-sm text-body hover:bg-gray-50 dark:hover:bg-gray-800/30"
+              className="btn-secondary px-4 py-2 text-sm text-body dark:hover:bg-gray-800/30"
             >
               Cancel
             </button>
@@ -2140,16 +2140,16 @@ function LinkedServicesTab({ siteId }: { siteId: string }) {
                   onClick={() =>
                     setExpandedId(expandedId === svc.id ? null : svc.id)
                   }
-                  className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300"
+                  className="text-xs text-accent-700 dark:text-accent-400 hover:text-accent-800 dark:hover:text-accent-300"
                 >
                   {expandedId === svc.id ? 'Hide Env' : 'Show Env'}
                 </button>
                 {confirmDelete === svc.id ? (
                   <div className="flex items-center gap-1">
-                    <span className="text-xs text-red-600 dark:text-red-400">Delete?</span>
+                    <span className="text-xs text-danger-700 dark:text-danger-400">Delete?</span>
                     <button
                       onClick={() => deleteMut.mutate(svc.id)}
-                      className="text-xs text-red-600 font-medium hover:text-red-800"
+                      className="text-xs text-danger-700 font-medium hover:text-danger-800 dark:text-danger-400 dark:hover:text-danger-300"
                     >
                       Yes
                     </button>
@@ -2163,7 +2163,7 @@ function LinkedServicesTab({ siteId }: { siteId: string }) {
                 ) : (
                   <button
                     onClick={() => setConfirmDelete(svc.id)}
-                    className="text-faint hover:text-red-600 dark:hover:text-red-400"
+                    className="text-faint hover:text-danger-700 dark:hover:text-danger-400 dark:hover:text-danger-300"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -2249,11 +2249,11 @@ function NotificationsTab({ siteId }: { siteId: string }) {
   const TypeIcon = ({ type }: { type: string }) => {
     switch (type) {
       case 'webhook':
-        return <Globe className="w-4 h-4 text-blue-500" />;
+        return <Globe className="w-4 h-4 text-accent-700 dark:text-accent-400" />;
       case 'slack':
-        return <Hash className="w-4 h-4 text-purple-500" />;
+        return <Hash className="w-4 h-4 text-accent-700 dark:text-accent-400" />;
       case 'email':
-        return <Mail className="w-4 h-4 text-green-500" />;
+        return <Mail className="w-4 h-4 text-success-700 dark:text-success-400" />;
       default:
         return <Bell className="w-4 h-4 text-gray-400" />;
     }
@@ -2271,7 +2271,7 @@ function NotificationsTab({ siteId }: { siteId: string }) {
         <h3 className="text-heading">Notifications</h3>
         <button
           onClick={() => setShowAdd(!showAdd)}
-          className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-2 rounded text-sm hover:bg-blue-700"
+          className="btn-primary flex items-center gap-1.5 px-3 py-2 text-sm"
         >
           <Plus className="w-4 h-4" /> Add Notification
         </button>
@@ -2335,13 +2335,13 @@ function NotificationsTab({ siteId }: { siteId: string }) {
               <button
                 onClick={() => createMut.mutate()}
                 disabled={!newTarget || createMut.isPending}
-                className="bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700 disabled:opacity-50"
+                className="btn-primary px-4 py-2 text-sm"
               >
                 {createMut.isPending ? 'Creating...' : 'Create'}
               </button>
               <button
                 onClick={() => setShowAdd(false)}
-                className="border dark:border-gray-600 rounded px-4 py-2 text-sm text-body hover:bg-gray-50 dark:hover:bg-gray-800/30"
+                className="btn-secondary px-4 py-2 text-sm text-body dark:hover:bg-gray-800/30"
               >
                 Cancel
               </button>
@@ -2369,7 +2369,7 @@ function NotificationsTab({ siteId }: { siteId: string }) {
                     toggleMut.mutate({ id: n.id, enabled: !n.enabled })
                   }
                   className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                    n.enabled ? 'bg-blue-600' : 'bg-gray-300'
+                    n.enabled ? 'bg-accent-solid' : 'bg-gray-300'
                   }`}
                 >
                   <span
@@ -2380,7 +2380,7 @@ function NotificationsTab({ siteId }: { siteId: string }) {
                 </button>
                 <button
                   onClick={() => deleteMut.mutate(n.id)}
-                  className="text-faint hover:text-red-600 dark:hover:text-red-400"
+                  className="text-faint hover:text-danger-700 dark:hover:text-danger-400 dark:hover:text-danger-300"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -2478,7 +2478,7 @@ function PreviewsTab({ siteId }: { siteId: string }) {
                     href={p.preview_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-xs font-mono flex items-center gap-1"
+                    className="text-accent-700 dark:text-accent-400 hover:text-accent-800 dark:hover:text-accent-300 text-xs font-mono flex items-center gap-1"
                   >
                     {p.preview_url} <ExternalLink className="w-3 h-3" />
                   </a>
@@ -2497,7 +2497,7 @@ function PreviewsTab({ siteId }: { siteId: string }) {
                   <button
                     onClick={() => deleteMut.mutate(p.id)}
                     disabled={deleteMut.isPending}
-                    className="text-xs text-red-600 hover:text-red-800 disabled:opacity-50"
+                    className="text-xs text-danger-700 hover:text-danger-800 disabled:opacity-50 dark:text-danger-400 dark:hover:text-danger-300"
                   >
                     Destroy
                   </button>
@@ -2530,7 +2530,7 @@ function LogsTab({ siteId, site }: { siteId: string; site?: Site }) {
         <button
           onClick={() => refetch()}
           disabled={isFetching}
-          className="flex items-center gap-1.5 bg-gray-800 text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-700 active:bg-gray-900 disabled:opacity-50"
+          className="btn-secondary"
         >
           <RefreshCw className={clsx('w-4 h-4', isFetching && 'animate-spin')} />
           {isFetching ? 'Loading...' : 'Refresh Logs'}
@@ -2538,12 +2538,12 @@ function LogsTab({ siteId, site }: { siteId: string; site?: Site }) {
       </div>
 
       {isErrorState && !hasLines && (
-        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4 mb-4">
+        <div className="bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800 rounded-lg p-4 mb-4">
           <div className="flex items-start gap-2">
-            <XCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+            <XCircle className="w-5 h-5 text-danger-700 flex-shrink-0 mt-0.5 dark:text-danger-400" />
             <div>
-              <p className="text-sm font-medium text-red-800 dark:text-red-300">Container failed to start</p>
-              <p className="text-xs text-red-600 dark:text-red-400 mt-1">
+              <p className="text-sm font-medium text-danger-800 dark:text-danger-300">Container failed to start</p>
+              <p className="text-xs text-danger-700 dark:text-danger-400 mt-1">
                 The container is in an error state and has no logs. This usually means it failed during startup
                 (e.g., port conflict, image pull failure, or crash on boot). Try "Rebuild &amp; Deploy" to redeploy,
                 or check the Pipelines tab for build errors.
@@ -2554,14 +2554,14 @@ function LogsTab({ siteId, site }: { siteId: string; site?: Site }) {
       )}
 
       {isError && (
-        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3 mb-4">
-          <p className="text-xs text-amber-700 dark:text-amber-400">
+        <div className="bg-warning-50 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-800 rounded-lg p-3 mb-4">
+          <p className="text-xs text-warning-700 dark:text-warning-400">
             Failed to fetch logs: {(error as Error)?.message ?? 'Unknown error'}
           </p>
         </div>
       )}
 
-      <div className="bg-gray-900 text-green-400 rounded-lg p-4 font-mono text-xs overflow-auto max-h-[600px]">
+      <div className="bg-gray-950 text-gray-200 ring-1 ring-white/5 rounded-lg p-4 font-mono text-xs overflow-auto max-h-[600px]">
         {hasLines ? (
           lines.map((line, i) => (
             <div key={i} className="leading-5">
@@ -2624,7 +2624,7 @@ function MembersTab({ siteId }: { siteId: string }) {
         <h3 className="text-heading">Site Members</h3>
         <button
           onClick={() => setShowAdd(!showAdd)}
-          className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-2 rounded text-sm hover:bg-blue-700"
+          className="btn-primary flex items-center gap-1.5 px-3 py-2 text-sm"
         >
           <Plus className="w-4 h-4" /> Add Member
         </button>
@@ -2655,19 +2655,19 @@ function MembersTab({ siteId }: { siteId: string }) {
             <button
               onClick={() => addMut.mutate()}
               disabled={!newEmail || addMut.isPending}
-              className="bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700 disabled:opacity-50"
+              className="btn-primary px-4 py-2 text-sm"
             >
               {addMut.isPending ? 'Adding...' : 'Add'}
             </button>
             <button
               onClick={() => setShowAdd(false)}
-              className="border dark:border-gray-600 rounded px-4 py-2 text-sm text-body hover:bg-gray-50 dark:hover:bg-gray-800/30"
+              className="btn-secondary px-4 py-2 text-sm text-body dark:hover:bg-gray-800/30"
             >
               Cancel
             </button>
           </div>
           {addMut.isError && (
-            <p className="mt-2 text-sm text-red-600">
+            <p className="mt-2 text-sm text-danger-700 dark:text-danger-400">
               Error: {(addMut.error as Error).message}
             </p>
           )}
@@ -2709,7 +2709,7 @@ function MembersTab({ siteId }: { siteId: string }) {
                 <td className="px-4 py-3">
                   <button
                     onClick={() => removeMut.mutate(m.user_id)}
-                    className="text-faint hover:text-red-600 dark:hover:text-red-400"
+                    className="text-faint hover:text-danger-700 dark:hover:text-danger-400 dark:hover:text-danger-300"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

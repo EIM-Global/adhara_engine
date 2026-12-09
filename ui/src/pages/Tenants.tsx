@@ -18,10 +18,10 @@ export default function Tenants() {
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-heading text-2xl">Tenants</h1>
+        <h1 className="page-title">Tenants</h1>
         <button
           onClick={() => setShowCreate(!showCreate)}
-          className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 transition-colors"
+          className="btn-primary flex items-center gap-2 px-4 py-2 text-sm"
         >
           <Plus className="w-4 h-4" /> New Tenant
         </button>
@@ -59,7 +59,7 @@ export default function Tenants() {
                   <td className="px-4 py-3">
                     <button
                       onClick={() => { if (confirm(`Delete ${t.name}?`)) deleteMut.mutate(t.id); }}
-                      className="text-gray-400 dark:text-gray-500 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                      className="text-gray-400 dark:text-gray-500 hover:text-danger-700 dark:hover:text-danger-400 transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -99,7 +99,7 @@ function CreateTenantForm({ onDone }: { onDone: () => void }) {
         </select>
       </div>
       <div className="mt-3 flex gap-2">
-        <button onClick={() => mut.mutate()} disabled={!name || !email} className="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700 disabled:opacity-50">Create</button>
+        <button onClick={() => mut.mutate()} disabled={!name || !email} className="btn-primary px-4 py-1.5 text-sm">Create</button>
         <button onClick={onDone} className="text-muted px-4 py-1.5 rounded text-sm hover:bg-gray-100 dark:hover:bg-gray-700">Cancel</button>
       </div>
     </div>

@@ -70,7 +70,7 @@ export default function APITokens() {
     <div className="p-6">
       {/* Header */}
       <div className="mb-6">
-        <h1 className="text-heading text-2xl">API Tokens</h1>
+        <h1 className="page-title">API Tokens</h1>
         <p className="text-sm text-muted mt-1">
           Create tokens for CI/CD and automation
         </p>
@@ -79,7 +79,7 @@ export default function APITokens() {
       {/* ---- Create Token form ---- */}
       <div className="card p-5 mb-6">
         <div className="flex items-center gap-2 mb-4">
-          <Plus className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+          <Plus className="w-5 h-5 text-accent-700 dark:text-accent-400" />
           <h2 className="text-heading text-lg">Create Token</h2>
         </div>
 
@@ -94,7 +94,7 @@ export default function APITokens() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. CI deploy token"
-              className="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200"
+              className="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200"
               required
             />
           </div>
@@ -108,21 +108,21 @@ export default function APITokens() {
               type="date"
               value={expiresAt}
               onChange={(e) => setExpiresAt(e.target.value)}
-              className="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200"
+              className="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent-500 dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200"
             />
           </div>
 
           <button
             type="submit"
             disabled={createMut.isPending || !name.trim()}
-            className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="btn-primary px-4 py-2 text-sm"
           >
             {createMut.isPending ? 'Creating...' : 'Create'}
           </button>
         </form>
 
         {createMut.isError && (
-          <p className="text-sm text-red-600 mt-2">
+          <p className="text-sm text-danger-700 mt-2 dark:text-danger-400">
             {(createMut.error as Error).message}
           </p>
         )}
@@ -130,25 +130,25 @@ export default function APITokens() {
 
       {/* ---- Newly created token alert ---- */}
       {newToken && (
-        <div className="bg-yellow-50 border border-yellow-300 dark:bg-yellow-900/20 dark:border-yellow-700 rounded-lg p-4 mb-6">
+        <div className="bg-warning-50 border border-warning-300 dark:bg-warning-900/20 dark:border-warning-700 rounded-lg p-4 mb-6">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-yellow-600 mt-0.5 flex-shrink-0" />
+            <AlertTriangle className="w-5 h-5 text-warning-700 mt-0.5 flex-shrink-0 dark:text-warning-400" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-yellow-800 dark:text-yellow-300 mb-1">
+              <p className="text-sm font-semibold text-warning-800 dark:text-warning-300 mb-1">
                 Save this token -- it won't be shown again
               </p>
               <div className="flex items-center gap-2 mt-2">
-                <code className="bg-yellow-100 border border-yellow-200 dark:bg-yellow-900/30 dark:border-yellow-700 rounded px-3 py-1.5 text-sm font-mono text-yellow-900 dark:text-yellow-300 break-all flex-1">
+                <code className="bg-warning-100 border border-warning-200 dark:bg-warning-900/30 dark:border-warning-700 rounded px-3 py-1.5 text-sm font-mono text-warning-900 dark:text-warning-300 break-all flex-1">
                   {newToken.token}
                 </code>
                 <button
                   onClick={() => handleCopy(newToken.token)}
-                  className="border rounded px-3 py-1.5 text-sm hover:bg-yellow-100 dark:hover:bg-yellow-900/30 dark:border-gray-600 flex items-center gap-1 flex-shrink-0"
+                  className="btn-secondary px-3 py-1.5 text-sm hover:bg-warning-100 dark:hover:bg-warning-900/30 flex items-center gap-1 flex-shrink-0"
                 >
                   {copied ? (
                     <>
-                      <Check className="w-4 h-4 text-green-600" />
-                      <span className="text-green-700 dark:text-green-400">Copied</span>
+                      <Check className="w-4 h-4 text-success-700 dark:text-success-400" />
+                      <span className="text-success-700 dark:text-success-400">Copied</span>
                     </>
                   ) : (
                     <>
@@ -163,7 +163,7 @@ export default function APITokens() {
           <div className="flex justify-end mt-3">
             <button
               onClick={() => setNewToken(null)}
-              className="text-xs text-yellow-700 dark:text-yellow-400 hover:underline"
+              className="text-xs text-warning-700 dark:text-warning-400 hover:underline"
             >
               Dismiss
             </button>
@@ -233,7 +233,7 @@ export default function APITokens() {
                               <button
                                 onClick={() => revokeMut.mutate(t.id)}
                                 disabled={revokeMut.isPending}
-                                className="text-xs text-red-600 font-medium hover:underline"
+                                className="text-xs text-danger-700 font-medium hover:underline dark:text-danger-400"
                               >
                                 Confirm
                               </button>
@@ -248,7 +248,7 @@ export default function APITokens() {
                           ) : (
                             <button
                               onClick={() => setConfirmRevoke(t.id)}
-                              className="text-gray-400 dark:text-gray-500 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                              className="text-gray-400 dark:text-gray-500 hover:text-danger-700 dark:hover:text-danger-400 transition-colors"
                               title="Revoke token"
                             >
                               <Trash2 className="w-4 h-4" />

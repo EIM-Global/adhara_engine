@@ -1,0 +1,182 @@
+/* ══════════════════════════════════════════════════════════════════
+   Adhara Engine — brand theme ("Celestial Gold")
+
+   THE ONE PLACE TO CHANGE HOW THE UI LOOKS.
+
+   - Color scales are named by role, not hue: accent, success, warning,
+     danger, gray. Components only use these names, so rebranding means
+     changing the values below, nothing else.
+   - Tailwind's built-in palette is switched off: a class such as
+     `bg-blue-500` produces no CSS. Use a role color instead.
+   - Surface / ink / line tokens switch automatically between light and
+     dark mode: prefer `bg-surface text-ink border-line` over writing
+     `bg-white dark:bg-gray-900` pairs.
+   ══════════════════════════════════════════════════════════════════ */
+
+@theme {
+  /* Only the colors defined here exist. */
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* ── Accent: celestial gold ────────────────────────────────────
+     Text on light backgrounds: 700+ (≥ 6:1 on white).
+     Text on dark backgrounds: 300–400 (≥ 8:1 on gray-900).
+     Solid fills (buttons): 400–500 with gray-950 text (≥ 7:1). */
+  --color-accent-50: #fbf8ee;
+  --color-accent-100: #f6eed2;
+  --color-accent-200: #eddba0;
+  --color-accent-300: #e3c56b;
+  --color-accent-400: #d6ac3a;
+  --color-accent-500: #c3962a;
+  --color-accent-600: #a47a1e;
+  --color-accent-700: #876408;
+  --color-accent-800: #6b4f10;
+  --color-accent-900: #4a370c;
+  --color-accent-950: #251b08;
+
+  /* ── Neutrals: midnight ──────────────────────────────────────── */
+  --color-gray-50: #f7f7f9;
+  --color-gray-100: #eeeff2;
+  --color-gray-200: #dfe1e6;
+  --color-gray-300: #c6c9d1;
+  --color-gray-400: #a0a4b0;
+  --color-gray-500: #6b7080;
+  --color-gray-600: #545866;
+  --color-gray-700: #383b47;
+  --color-gray-800: #22252f;
+  --color-gray-900: #14161d;
+  --color-gray-950: #0a0b10;
+
+  /* ── Status ───────────────────────────────────────────────────── */
+  --color-success-50: #ecfdf5;
+  --color-success-100: #d1fae5;
+  --color-success-200: #a7f3d0;
+  --color-success-300: #6ee7b7;
+  --color-success-400: #34d399;
+  --color-success-500: #10b981;
+  --color-success-600: #059669;
+  --color-success-700: #047857;
+  --color-success-800: #065f46;
+  --color-success-900: #064e3b;
+  --color-success-950: #022c22;
+
+  /* Orange, kept clearly apart from the gold accent. */
+  --color-warning-50: #fff7ed;
+  --color-warning-100: #ffedd5;
+  --color-warning-200: #fed7aa;
+  --color-warning-300: #fdba74;
+  --color-warning-400: #fb923c;
+  --color-warning-500: #f97316;
+  --color-warning-600: #ea580c;
+  --color-warning-700: #c2410c;
+  --color-warning-800: #9a3412;
+  --color-warning-900: #7c2d12;
+  --color-warning-950: #431407;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-100: #fee2e2;
+  --color-danger-200: #fecaca;
+  --color-danger-300: #fca5a5;
+  --color-danger-400: #f87171;
+  --color-danger-500: #ef4444;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+  --color-danger-800: #991b1b;
+  --color-danger-900: #7f1d1d;
+  --color-danger-950: #450a0a;
+
+  /* ── Type ─────────────────────────────────────────────────────── */
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: 'Sora', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+
+  /* ── Shape ────────────────────────────────────────────────────── */
+  --radius-control: 0.5rem;   /* buttons, inputs */
+  --radius-card: 0.875rem;    /* cards, panels */
+  --radius-pill: 9999px;
+}
+
+/* ── Role tokens (light) ───────────────────────────────────────── */
+:root {
+  --surface-app: var(--color-gray-50);       /* page background */
+  --surface: var(--color-white);             /* cards, panels */
+  --surface-2: var(--color-gray-100);        /* hover, insets, table headers */
+  --surface-3: var(--color-gray-200);        /* pressed, selected */
+  --line: var(--color-gray-200);             /* hairlines */
+  --line-strong: var(--color-gray-300);      /* control borders */
+  --ink: var(--color-gray-950);              /* headings, primary text */
+  --ink-2: var(--color-gray-700);            /* body text */
+  --ink-3: var(--color-gray-600);            /* secondary text (7:1) */
+  --ink-4: var(--color-gray-500);            /* hints, placeholders (4.6:1) */
+  --accent-fg: var(--color-accent-700);      /* accent text and links */
+  --accent-solid: var(--color-accent-500);   /* primary button fill */
+  --accent-solid-hover: var(--color-accent-400);
+  --accent-soft: var(--color-accent-50);     /* tinted backgrounds */
+  --accent-line: var(--color-accent-300);
+  --on-accent: var(--color-gray-950);        /* text on accent fills */
+  --focus: color-mix(in oklab, var(--color-accent-500) 45%, transparent);
+  --shadow-card: 0 1px 2px rgb(10 11 16 / 0.04), 0 1px 3px rgb(10 11 16 / 0.06);
+  --shadow-pop: 0 12px 32px -8px rgb(10 11 16 / 0.18), 0 2px 6px rgb(10 11 16 / 0.08);
+
+  /* Sidebar stays dark in both modes. */
+  --chrome: var(--color-gray-950);
+  --chrome-line: rgb(255 255 255 / 0.07);
+  --chrome-ink: var(--color-gray-300);
+  --chrome-ink-strong: var(--color-white);
+  --chrome-ink-muted: var(--color-gray-500);
+
+  color-scheme: light;
+}
+
+/* ── Role tokens (dark) ────────────────────────────────────────── */
+.dark {
+  --surface-app: #07080c;
+  --surface: var(--color-gray-900);
+  --surface-2: var(--color-gray-800);
+  --surface-3: var(--color-gray-700);
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.16);
+  --ink: #f5f5f7;
+  --ink-2: var(--color-gray-200);
+  --ink-3: var(--color-gray-400);
+  --ink-4: #868a97;
+  --accent-fg: var(--color-accent-300);
+  --accent-solid: var(--color-accent-400);
+  --accent-solid-hover: var(--color-accent-300);
+  --accent-soft: color-mix(in oklab, var(--color-accent-400) 12%, transparent);
+  --accent-line: color-mix(in oklab, var(--color-accent-400) 40%, transparent);
+  --on-accent: var(--color-gray-950);
+  --focus: color-mix(in oklab, var(--color-accent-400) 45%, transparent);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 1px 3px rgb(0 0 0 / 0.4);
+  --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --chrome: #050609;
+
+  color-scheme: dark;
+}
+
+/* Role tokens as Tailwind colors: bg-surface, text-ink-3, border-line … */
+@theme inline {
+  --color-surface-app: var(--surface-app);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
+  --color-on-accent: var(--on-accent);
+  --color-chrome: var(--chrome);
+  --color-chrome-line: var(--chrome-line);
+  --color-chrome-ink: var(--chrome-ink);
+  --color-chrome-ink-strong: var(--chrome-ink-strong);
+  --color-chrome-ink-muted: var(--chrome-ink-muted);
+}

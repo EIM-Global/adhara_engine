@@ -30,8 +30,8 @@ function AuthCallback() {
   if (auth.error) {
     return (
       <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-center gap-4">
-        <p className="text-red-400">Sign in failed: {auth.error.message}</p>
-        <a href="/login" className="text-blue-400 hover:underline">Back to login</a>
+        <p className="text-danger-700 dark:text-danger-400">Sign in failed: {auth.error.message}</p>
+        <a href="/login" className="text-accent-700 dark:text-accent-400 hover:underline">Back to login</a>
       </div>
     )
   }

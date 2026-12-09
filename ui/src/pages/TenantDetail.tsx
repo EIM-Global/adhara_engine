@@ -33,13 +33,13 @@ export default function TenantDetail() {
 
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-heading text-2xl">{tenant?.name ?? '...'}</h1>
+          <h1 className="page-title">{tenant?.name ?? '...'}</h1>
           <p className="text-sm text-muted">{tenant?.slug} &middot; {tenant?.plan} &middot; {tenant?.owner_email}</p>
         </div>
         {activeTab === 'workspaces' && (
           <button
             onClick={() => setShowCreate(!showCreate)}
-            className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700"
+            className="btn-primary flex items-center gap-2 px-4 py-2 text-sm"
           >
             <Plus className="w-4 h-4" /> New Workspace
           </button>
@@ -75,7 +75,7 @@ export default function TenantDetail() {
                 <Link
                   key={ws.id}
                   to={`/workspaces/${ws.id}`}
-                  className="card p-5 hover:border-blue-300 dark:hover:border-blue-600 transition-colors"
+                  className="card p-5 hover:border-accent-300 dark:hover:border-accent-600 transition-colors"
                 >
                   <h3 className="text-heading">{ws.name}</h3>
                   <p className="text-xs text-faint font-mono">{ws.slug}</p>
@@ -118,7 +118,7 @@ function CreateWorkspaceForm({ tenantId, onDone }: { tenantId: string; onDone: (
         <input value={apiUrl} onChange={e => setApiUrl(e.target.value)} placeholder="Adhara API URL (optional)" className="border rounded px-3 py-2 text-sm dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200" />
       </div>
       <div className="mt-3 flex gap-2">
-        <button onClick={() => mut.mutate()} disabled={!name} className="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700 disabled:opacity-50">Create</button>
+        <button onClick={() => mut.mutate()} disabled={!name} className="btn-primary px-4 py-1.5 text-sm">Create</button>
         <button onClick={onDone} className="text-muted px-4 py-1.5 rounded text-sm hover:bg-gray-100 dark:hover:bg-gray-800/30">Cancel</button>
       </div>
     </div>

@@ -85,14 +85,14 @@ export default function Dashboard() {
 
   return (
     <div className="p-6 lg:p-8">
-      <h1 className="text-heading text-2xl mb-6">Dashboard</h1>
+      <h1 className="page-title mb-6">Dashboard</h1>
 
       {tenants && tenants.length === 0 && (
         <Link
           to="/setup"
-          className="card p-5 mb-6 flex items-center gap-4 border-blue-500/40 hover:border-blue-500"
+          className="card p-5 mb-6 flex items-center gap-4 border-accent-500/40 hover:border-accent-500"
         >
-          <Rocket className="w-8 h-8 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+          <Rocket className="w-8 h-8 text-accent-700 dark:text-accent-400 flex-shrink-0" />
           <div>
             <div className="text-heading text-lg">Finish setting up this engine</div>
             <div className="text-sm text-muted">
@@ -123,8 +123,8 @@ export default function Dashboard() {
       {/* ---- Recent Pipelines ---- */}
       <div className="card p-5 mb-8">
         <div className="flex items-center gap-2 mb-4">
-          <div className="icon-box-blue">
-            <Rocket className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+          <div className="icon-box-accent">
+            <Rocket className="w-4 h-4 text-accent-700 dark:text-accent-400" />
           </div>
           <h2 className="text-heading text-lg">Recent Pipelines</h2>
         </div>
@@ -178,8 +178,8 @@ export default function Dashboard() {
       {/* ---- Health Overview ---- */}
       <div className="card p-5">
         <div className="flex items-center gap-2 mb-4">
-          <div className="icon-box-red">
-            <HeartPulse className="w-4 h-4 text-red-500 dark:text-red-400" />
+          <div className="icon-box-danger">
+            <HeartPulse className="w-4 h-4 text-danger-700 dark:text-danger-400" />
           </div>
           <h2 className="text-heading text-lg">Health Overview</h2>
         </div>
@@ -195,10 +195,10 @@ export default function Dashboard() {
               <Link
                 key={site.id}
                 to={`/sites/${site.id}`}
-                className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 rounded-xl p-4 hover:shadow-md transition-shadow"
+                className="bg-danger-50 dark:bg-danger-900/20 border border-danger-200 dark:border-danger-800/50 rounded-xl p-4 hover:shadow-md transition-shadow"
               >
                 <div className="flex items-start gap-3">
-                  <AlertTriangle className="w-5 h-5 text-red-500 dark:text-red-400 mt-0.5 flex-shrink-0" />
+                  <AlertTriangle className="w-5 h-5 text-danger-700 dark:text-danger-400 mt-0.5 flex-shrink-0" />
                   <div className="min-w-0">
                     <p className="text-heading truncate">{site.name}</p>
                     <div className="mt-1">
@@ -232,19 +232,19 @@ function StatCard({
   color: string;
 }) {
   const iconBoxClass: Record<string, string> = {
-    green: 'icon-box-green',
-    blue: 'icon-box-blue',
-    purple: 'icon-box-purple',
+    green: 'icon-box-success',
+    blue: 'icon-box-accent',
+    purple: 'icon-box-accent',
   };
   const iconColor: Record<string, string> = {
-    green: 'text-green-600 dark:text-green-400',
-    blue: 'text-blue-600 dark:text-blue-400',
-    purple: 'text-purple-600 dark:text-purple-400',
+    green: 'text-success-700 dark:text-success-400',
+    blue: 'text-accent-700 dark:text-accent-400',
+    purple: 'text-accent-700 dark:text-accent-400',
   };
   return (
     <div className="card p-5">
       <div className="flex items-center gap-3">
-        <div className={`p-2.5 rounded-xl ${iconBoxClass[color] ?? 'icon-box-blue'}`}>
+        <div className={`p-2.5 rounded-xl ${iconBoxClass[color] ?? 'icon-box-accent'}`}>
           <Icon className={`w-5 h-5 ${iconColor[color] ?? iconColor.blue}`} />
         </div>
         <div>

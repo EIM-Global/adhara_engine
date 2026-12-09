@@ -22,7 +22,7 @@ function CopyButton({ text, className = '' }: { text: string; className?: string
       className={`p-1 rounded hover:bg-white/10 transition-colors ${className}`}
       title="Copy"
     >
-      {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-gray-500" />}
+      {copied ? <Check className="w-3 h-3 text-success-700 dark:text-success-400" /> : <Copy className="w-3 h-3 text-gray-500" />}
     </button>
   );
 }
@@ -46,11 +46,11 @@ function RepoCard({ repo, registryHost }: { repo: RegistryRepo; registryHost: st
   return (
     <Link
       to={`/registry/${encodeURIComponent(repo.repository)}`}
-      className="card p-4 block hover:border-blue-500/30 transition-colors group"
+      className="card p-4 block hover:border-accent-500/30 transition-colors group"
     >
       <div className="flex items-start gap-3">
-        <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
-          <Package className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+        <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-accent-50 dark:bg-accent-900/20 flex items-center justify-center">
+          <Package className="w-5 h-5 text-accent-700 dark:text-accent-400" />
         </div>
 
         <div className="flex-1 min-w-0">
@@ -132,18 +132,18 @@ export default function Registry() {
       {/* Page header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center">
-            <Package className="w-5 h-5 text-white" />
+          <div className="w-9 h-9 icon-box-accent">
+            <Package className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-heading text-2xl">Docker Registry</h1>
+              <h1 className="page-title">Docker Registry</h1>
               {health && (
                 <span className="flex items-center gap-1">
                   {health.reachable ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <CheckCircle2 className="w-4 h-4 text-success-700 dark:text-success-400" />
                   ) : (
-                    <XCircle className="w-4 h-4 text-red-400" />
+                    <XCircle className="w-4 h-4 text-danger-700 dark:text-danger-400" />
                   )}
                 </span>
               )}
@@ -169,7 +169,7 @@ export default function Registry() {
           <div className="card p-4 col-span-2">
             <p className="text-label text-xs mb-1">Push Command</p>
             <div className="flex items-center gap-1 mt-1">
-              <code className="text-xs font-mono text-emerald-400 truncate">
+              <code className="text-xs font-mono text-success-700 dark:text-success-400 truncate">
                 docker push {registryHost}/&lt;image&gt;:&lt;tag&gt;
               </code>
               <CopyButton text={`docker push ${registryHost}/`} />
@@ -200,13 +200,13 @@ export default function Registry() {
               { step: '3', label: 'Or deploy a site', cmd: 'The build pipeline automatically pushes to the registry' },
             ].map(({ step, label, cmd }) => (
               <div key={step} className="flex gap-3">
-                <div className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-500/20 border border-blue-500/30 flex items-center justify-center">
-                  <span className="text-xs font-bold text-blue-400">{step}</span>
+                <div className="flex-shrink-0 w-6 h-6 rounded-full bg-accent-500/20 border border-accent-500/30 flex items-center justify-center">
+                  <span className="text-xs font-bold text-accent-700 dark:text-accent-400">{step}</span>
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium text-gray-200">{label}</div>
                   <div className="flex items-center gap-1 mt-1">
-                    <code className="block px-3 py-1.5 rounded-lg bg-black/40 border border-white/5 text-xs text-emerald-400 flex-1 overflow-x-auto">
+                    <code className="block px-3 py-1.5 rounded-lg bg-black/40 border border-white/5 text-xs text-success-400 flex-1 overflow-x-auto">
                       {step === '3' ? cmd : `$ ${cmd}`}
                     </code>
                     {step !== '3' && <CopyButton text={cmd} />}

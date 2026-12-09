@@ -16,15 +16,9 @@ import { useEngineInfo } from '../hooks/useEngineInfo';
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
-const INPUT =
-  'w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ' +
-  'dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200';
-const BTN =
-  'inline-flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded text-sm font-medium ' +
-  'hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed';
-const BTN_SECONDARY =
-  'inline-flex items-center gap-2 border px-3 py-2 rounded text-sm hover:bg-gray-50 ' +
-  'dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800 disabled:opacity-50';
+const INPUT = 'input';
+const BTN = 'btn-primary';
+const BTN_SECONDARY = 'btn-secondary';
 
 const TEST_SLUG = 'adhara-setup-check';
 const TEST_APP = `import os, http.server
@@ -96,10 +90,10 @@ function Note({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'ok' | 'er
     <div
       className={clsx(
         'text-sm rounded px-3 py-2 my-3 flex gap-2',
-        tone === 'info' && 'bg-blue-50 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200',
-        tone === 'warn' && 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-        tone === 'ok' && 'bg-green-50 text-green-800 dark:bg-green-950/40 dark:text-green-200',
-        tone === 'error' && 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300',
+        tone === 'info' && 'bg-accent-50 text-accent-800 dark:bg-accent-950/40 dark:text-accent-200',
+        tone === 'warn' && 'bg-warning-50 text-warning-800 dark:bg-warning-950/40 dark:text-warning-200',
+        tone === 'ok' && 'bg-success-50 text-success-800 dark:bg-success-950/40 dark:text-success-200',
+        tone === 'error' && 'bg-danger-50 text-danger-700 dark:bg-danger-950/40 dark:text-danger-300',
       )}
     >
       {tone === 'warn' && <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />}
@@ -119,11 +113,11 @@ function Step({
     <section className="card mb-4" data-testid={`setup-step-${n}`}>
       <button type="button" onClick={onToggle} className="w-full flex items-center gap-3 p-4 text-left">
         {done ? (
-          <CheckCircle2 className="w-6 h-6 text-green-500 flex-shrink-0" />
+          <CheckCircle2 className="w-6 h-6 text-success-700 flex-shrink-0 dark:text-success-400" />
         ) : (
           <Circle className="w-6 h-6 text-gray-400 flex-shrink-0" />
         )}
-        <Icon className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+        <Icon className="w-5 h-5 text-accent-700 dark:text-accent-400 flex-shrink-0" />
         <div className="flex-1 min-w-0">
           <div className="text-heading text-base">
             {n}. {title} {optional && <span className="text-xs text-muted font-normal">(optional)</span>}
@@ -198,8 +192,8 @@ export default function Setup() {
   return (
     <div className="p-6 lg:p-8 max-w-4xl">
       <div className="flex items-center gap-3 mb-2">
-        <Rocket className="w-7 h-7 text-blue-600 dark:text-blue-400" />
-        <h1 className="text-heading text-2xl">Set up Adhara Engine</h1>
+        <Rocket className="w-7 h-7 text-accent-700 dark:text-accent-400" />
+        <h1 className="page-title">Set up Adhara Engine</h1>
       </div>
       <p className="text-sm text-muted mb-6">
         Get this engine ready to deploy to: where sites are served, who owns them, and an access token for you, your
@@ -219,7 +213,7 @@ export default function Setup() {
         <dl className="grid grid-cols-[10rem_1fr] gap-y-1 text-sm">
           <dt className="text-label">Engine URL</dt><dd className="text-body font-mono">{origin}</dd>
           <dt className="text-label">Status</dt>
-          <dd className={health?.status === 'healthy' ? 'text-green-600' : 'text-red-600'}>{health?.status ?? '…'}</dd>
+          <dd className={health?.status === 'healthy' ? 'text-success-700 dark:text-success-400' : 'text-danger-700 dark:text-danger-400'}>{health?.status ?? '…'}</dd>
           <dt className="text-label">Version</dt><dd className="text-body">{info?.version ?? '—'}</dd>
           <dt className="text-label">Signed in as</dt>
           <dd className="text-body">
@@ -338,7 +332,7 @@ function ModeOption({ value, mode, onPick, title, children }: {
   return (
     <label className={clsx(
       'block border rounded p-3 cursor-pointer dark:border-gray-700',
-      mode === value && 'border-blue-500 ring-1 ring-blue-500',
+      mode === value && 'border-accent-500 ring-1 ring-accent-500',
     )}>
       <div className="flex items-center gap-2">
         <input type="radio" name="domain-mode" checked={mode === value} onChange={() => onPick(value)} />
@@ -511,11 +505,11 @@ function PickOrCreate<T extends { id: string; name: string; slug: string }>({
           {items.map((item) => (
             <button key={item.id} type="button" onClick={() => onSelect(item.id)}
               className={clsx(
-                'text-left border rounded p-3 dark:border-gray-700 hover:border-blue-400',
-                selectedId === item.id && 'border-blue-500 ring-1 ring-blue-500',
+                'text-left border rounded p-3 dark:border-gray-700 hover:border-accent-400',
+                selectedId === item.id && 'border-accent-500 ring-1 ring-accent-500',
               )}>
               <div className="text-sm font-medium text-heading flex items-center gap-2">
-                {selectedId === item.id && <Check className="w-4 h-4 text-blue-500" />}
+                {selectedId === item.id && <Check className="w-4 h-4 text-accent-700 dark:text-accent-400" />}
                 {item.name}
               </div>
               <div className="text-xs text-muted">{describe(item)}</div>
@@ -680,7 +674,7 @@ function ConnectInstructions({ token, wsPath, sitePattern }: { token: string; ws
         {tabs.map(([key, label]) => (
           <button key={key} type="button" onClick={() => setTab(key)}
             className={clsx('px-3 py-1.5 text-sm -mb-px border-b-2',
-              tab === key ? 'border-blue-500 text-heading' : 'border-transparent text-muted hover:text-body')}>
+              tab === key ? 'border-accent-500 text-heading' : 'border-transparent text-muted hover:text-body')}>
             {label}
           </button>
         ))}
@@ -769,11 +763,11 @@ function RegistryStep({ workspaceId, wsPath }: { workspaceId: string; wsPath: st
         <ul className="mb-3 text-sm">
           {creds.map((c) => (
             <li key={c.id} className="flex items-center gap-2 py-1">
-              <Check className="w-4 h-4 text-green-500" />
+              <Check className="w-4 h-4 text-success-700 dark:text-success-400" />
               <span className="font-mono">{c.registry}</span>
               <span className="text-muted">as {c.username} ({c.scope === 'tenant' ? 'all workspaces' : wsPath})</span>
               {c.scope === 'workspace' && (
-                <button type="button" className="text-red-500 hover:text-red-700" title="Remove"
+                <button type="button" className="text-danger-700 hover:text-danger-700 dark:text-danger-400 dark:hover:text-danger-300" title="Remove"
                   onClick={() => remove.mutate(c.registry)}>
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -872,13 +866,13 @@ function TestStep({ workspaceId, wsPath, onResult }: {
         <ol className="mt-4 space-y-1 text-sm" data-testid="setup-stages">
           {run.stages.slice().sort((a, b) => a.order - b.order).map((st) => (
             <li key={st.id} className="flex items-center gap-2">
-              {st.status === 'passed' || st.status === 'succeeded' ? <CheckCircle2 className="w-4 h-4 text-green-500" />
-                : st.status === 'running' ? <Loader2 className="w-4 h-4 animate-spin text-blue-500" />
-                : st.status === 'failed' ? <AlertTriangle className="w-4 h-4 text-red-500" />
+              {st.status === 'passed' || st.status === 'succeeded' ? <CheckCircle2 className="w-4 h-4 text-success-700 dark:text-success-400" />
+                : st.status === 'running' ? <Loader2 className="w-4 h-4 animate-spin text-accent-700 dark:text-accent-400" />
+                : st.status === 'failed' ? <AlertTriangle className="w-4 h-4 text-danger-700 dark:text-danger-400" />
                 : <Circle className="w-4 h-4 text-gray-400" />}
               <span className="text-body">{st.name}</span>
               <span className="text-xs text-muted">{st.status}</span>
-              {st.error && <span className="text-xs text-red-500 truncate">{st.error}</span>}
+              {st.error && <span className="text-xs text-danger-700 truncate dark:text-danger-400">{st.error}</span>}
             </li>
           ))}
         </ol>

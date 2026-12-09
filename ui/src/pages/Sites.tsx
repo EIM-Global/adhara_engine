@@ -15,18 +15,18 @@ function StatusBadge({ status }: { status: string }) {
     <span
       className={clsx(
         'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium',
-        isRunning && 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-        isError && 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-        isDeploying && 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
+        isRunning && 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400',
+        isError && 'bg-danger-100 text-danger-700 dark:bg-danger-900/30 dark:text-danger-400',
+        isDeploying && 'bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400',
         !isRunning && !isError && !isDeploying && 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400',
       )}
     >
       <span
         className={clsx(
           'w-1.5 h-1.5 rounded-full',
-          isRunning && 'bg-green-500',
-          isError && 'bg-red-500',
-          isDeploying && 'bg-yellow-500 animate-pulse',
+          isRunning && 'bg-success-500',
+          isError && 'bg-danger-500',
+          isDeploying && 'bg-warning-500 animate-pulse',
           !isRunning && !isError && !isDeploying && 'bg-gray-400 dark:bg-gray-500',
         )}
       />
@@ -60,7 +60,7 @@ export default function Sites() {
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-heading text-2xl">Sites</h1>
+          <h1 className="page-title">Sites</h1>
           <p className="text-sm text-muted mt-1">
             {allSites.length} total &middot; {runningCount} running
             {stoppedCount > 0 && ` \u00b7 ${stoppedCount} stopped`}
@@ -121,7 +121,7 @@ export default function Sites() {
                               href={url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-mono inline-flex items-center gap-1"
+                              className="text-xs text-accent-700 dark:text-accent-400 hover:underline font-mono inline-flex items-center gap-1"
                             >
                               {url}
                               <ExternalLink className="w-3 h-3" />
@@ -139,7 +139,7 @@ export default function Sites() {
                               href={url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-gray-400 dark:text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                              className="text-gray-400 dark:text-gray-500 hover:text-accent-700 dark:hover:text-accent-400 transition-colors"
                               title="Open site"
                             >
                               <ExternalLink className="w-4 h-4" />

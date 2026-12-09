@@ -7,7 +7,7 @@ export default function Ports() {
 
   return (
     <div className="p-6">
-      <h1 className="text-heading text-2xl mb-6">Port Routing Table</h1>
+      <h1 className="page-title mb-6">Port Routing Table</h1>
 
       {isLoading ? (
         <p className="text-muted">Loading...</p>

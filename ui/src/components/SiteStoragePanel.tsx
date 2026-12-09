@@ -125,7 +125,7 @@ function AddMountForm({
               onClick={() => pick(c)}
               className={clsx(
                 'text-left border rounded-lg px-3 py-2',
-                storageId === c.id ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'dark:border-gray-700 hover:border-blue-400',
+                storageId === c.id ? 'border-accent-500 bg-accent-50 dark:bg-accent-900/20' : 'dark:border-gray-700 hover:border-accent-400',
               )}
             >
               <div className="flex items-center gap-2 text-sm font-medium text-heading">
@@ -138,7 +138,7 @@ function AddMountForm({
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="border border-dashed dark:border-gray-600 rounded-lg px-3 py-2 text-sm text-blue-600 dark:text-blue-400 hover:border-blue-400 flex items-center gap-2"
+            className="btn-secondary border-dashed px-3 py-2 text-sm text-accent-700 dark:text-accent-400 hover:border-accent-400 flex items-center gap-2"
           >
             <Plus className="w-4 h-4" /> New storage connection
           </button>
@@ -162,12 +162,12 @@ function AddMountForm({
                     onClick={() => setMode(m)}
                     className={clsx(
                       'text-left border rounded-lg px-3 py-2 disabled:opacity-50 disabled:cursor-not-allowed',
-                      mode === m ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'dark:border-gray-700 hover:border-blue-400',
+                      mode === m ? 'border-accent-500 bg-accent-50 dark:bg-accent-900/20' : 'dark:border-gray-700 hover:border-accent-400',
                     )}
                   >
                     <div className="text-sm font-medium text-heading">{title}</div>
                     <p className="text-[11px] text-muted">{help}</p>
-                    {disabled && <p className="text-[11px] text-amber-600 mt-1">Needs the rclone plugin on the engine host (make storage-plugin).</p>}
+                    {disabled && <p className="text-[11px] text-warning-700 mt-1 dark:text-warning-400">Needs the rclone plugin on the engine host (make storage-plugin).</p>}
                   </button>
                 );
               })}
@@ -225,7 +225,7 @@ function AddMountForm({
       )}
 
       {error && (
-        <p className="text-sm text-red-600 dark:text-red-400 flex items-start gap-1.5">
+        <p className="text-sm text-danger-700 dark:text-danger-400 flex items-start gap-1.5">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" /> {error}
         </p>
       )}
@@ -234,7 +234,7 @@ function AddMountForm({
         <button
           type="submit"
           disabled={!conn || add.isPending}
-          className="flex items-center gap-1.5 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50"
+          className="btn-primary flex items-center gap-1.5 px-4 py-2 text-sm"
         >
           {add.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
           {add.isPending && restart ? 'Adding and restarting…' : 'Add storage'}
@@ -303,7 +303,7 @@ export function SiteStoragePanel({
         {!adding && workspaceId && (
           <button
             onClick={() => { setAdding(true); setNotice(null); }}
-            className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 shrink-0"
+            className="btn-primary flex items-center gap-2 px-4 py-2 text-sm shrink-0"
           >
             <Plus className="w-4 h-4" /> Add storage
           </button>
@@ -313,12 +313,12 @@ export function SiteStoragePanel({
       <BucketMountNotice caps={caps} />
 
       {needsRestart && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-4 py-2 text-sm text-blue-800 dark:text-blue-300" data-testid="apply-banner">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-accent-200 dark:border-accent-800 bg-accent-50 dark:bg-accent-900/20 px-4 py-2 text-sm text-accent-800 dark:text-accent-300" data-testid="apply-banner">
           <span>Storage changes apply when the site restarts or deploys.</span>
           <button
             onClick={() => restartMut.mutate()}
             disabled={restartMut.isPending}
-            className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs hover:bg-blue-700 disabled:opacity-50"
+            className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-xs"
           >
             {restartMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCw className="w-3.5 h-3.5" />}
             Restart now
@@ -327,7 +327,7 @@ export function SiteStoragePanel({
       )}
 
       {notice && (
-        <p className={clsx('text-sm', notice.ok ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400')} data-testid="storage-notice">
+        <p className={clsx('text-sm', notice.ok ? 'text-success-700 dark:text-success-400' : 'text-danger-700 dark:text-danger-400')} data-testid="storage-notice">
           {notice.text}
         </p>
       )}
@@ -383,7 +383,7 @@ export function SiteStoragePanel({
                       {m.mode === 'mount' ? 'folder' : 'env vars'}
                     </span>
                     {!m.applied && running && (
-                      <span className="text-[11px] px-1.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                      <span className="text-[11px] px-1.5 rounded bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400">
                         not applied yet
                       </span>
                     )}
@@ -399,7 +399,7 @@ export function SiteStoragePanel({
                       remove.mutate({ id: m.id, restart: running });
                     }
                   }}
-                  className="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/20 text-red-500 disabled:opacity-50"
+                  className="p-1.5 rounded hover:bg-danger-50 dark:hover:bg-danger-900/20 text-danger-700 disabled:opacity-50 dark:text-danger-400"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

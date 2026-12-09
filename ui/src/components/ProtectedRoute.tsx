@@ -9,7 +9,7 @@ function OidcProtectedRoute({ children }: { children: React.ReactNode }) {
   if (auth.isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+        <Loader2 className="w-8 h-8 text-accent-700 animate-spin dark:text-accent-400" />
       </div>
     )
   }
@@ -27,7 +27,7 @@ function TokenProtectedRoute({ children }: { children: React.ReactNode }) {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+        <Loader2 className="w-8 h-8 text-accent-700 animate-spin dark:text-accent-400" />
       </div>
     )
   }
