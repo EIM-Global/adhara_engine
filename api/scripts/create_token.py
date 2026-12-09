@@ -11,10 +11,7 @@ Outputs the raw token to stdout (only line). All other messages go to stderr.
 """
 
 import argparse
-import hashlib
-import secrets
 import sys
-import uuid
 
 # Ensure app package is importable (container cwd is /app)
 sys.path.insert(0, "/app")
@@ -22,8 +19,7 @@ sys.path.insert(0, "/app")
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.models.api_token import APIToken
-from app.models.membership import Membership
+from app.services import bootstrap
 
 
 def create_admin_token(
@@ -34,66 +30,15 @@ def create_admin_token(
 
     Returns the raw token string (shown only once).
     """
-    raw_token = f"ae_live_{secrets.token_urlsafe(32)}"
-    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
-    token_prefix = raw_token[:16]
-
-    # Platform-level admin scope
-    scopes = [
-        {
-            "resource_type": "platform",
-            "resource_id": "*",
-            "permissions": ["*"],
-        }
-    ]
-
     db: Session = SessionLocal()
     try:
-        # 1. Create the API token
-        api_token = APIToken(
-            id=uuid.uuid4(),
-            user_id=user_id,
-            name=name,
-            token_hash=token_hash,
-            token_prefix=token_prefix,
-            scopes=scopes,
-        )
-        db.add(api_token)
-
-        # 2. Ensure a platform_admin Membership exists for this user_id
-        #    (authorize() checks memberships table, not token scopes)
-        existing = (
-            db.query(Membership)
-            .filter(
-                Membership.user_id == user_id,
-                Membership.resource_type == "platform",
-                Membership.role == "platform_admin",
-            )
-            .first()
-        )
-        if not existing:
-            membership = Membership(
-                id=uuid.uuid4(),
-                user_id=user_id,
-                user_email=f"{user_id}@adhara.local",
-                resource_type="platform",
-                resource_id=None,
-                role="platform_admin",
-                granted_by="bootstrap",
-            )
-            db.add(membership)
-            print(f"Membership created: platform_admin for {user_id}", file=sys.stderr)
-        else:
-            print(f"Membership already exists: platform_admin for {user_id}", file=sys.stderr)
-
-        db.commit()
+        raw_token = bootstrap.create_admin_token(db, name=name, user_id=user_id)
         print(f"Token created: {name}", file=sys.stderr)
-        print(f"  Prefix: {token_prefix}...", file=sys.stderr)
+        print(f"  Prefix: {raw_token[:16]}...", file=sys.stderr)
         print(f"  User:   {user_id}", file=sys.stderr)
-        print(f"  Scope:  platform_admin", file=sys.stderr)
+        print("  Scope:  platform_admin", file=sys.stderr)
     finally:
         db.close()
-
     return raw_token
 
 

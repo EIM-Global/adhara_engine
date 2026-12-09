@@ -1,0 +1,16 @@
+[Unit]
+Description=Adhara Engine (configure on first boot, then start)
+Documentation=file:///opt/adhara-engine/marketplace/README.md
+Requires=docker.service
+After=docker.service network-online.target cloud-init.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/adhara-firstboot
+ExecStop=/usr/bin/docker compose --project-directory /opt/adhara-engine stop
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

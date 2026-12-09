@@ -32,6 +32,9 @@ services:
       - DATABASE_URL=postgresql://engine:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/adhara_engine
       - REDIS_URL=redis://redis:6379
       - ENGINE_SECRET_KEY=${ENGINE_SECRET_KEY:?Set ENGINE_SECRET_KEY in .env}
+      # First sign-in on marketplace images (written by marketplace/common/firstboot.sh)
+      - SETUP_CODE_SHA256=${SETUP_CODE_SHA256:-}
+      - SETUP_CODE_HINT=${SETUP_CODE_HINT:-}
       - MINIO_ENDPOINT=minio:9000
       - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in .env}
       - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in .env}
@@ -122,7 +125,7 @@ services:
     restart: unless-stopped
 
   traefik:
-    image: traefik:v3.4
+    image: traefik:v3.6
     ports:
       - "80:80"
       - "443:443"
@@ -183,6 +186,8 @@ services:
       - AUTH=1   # docker login, to verify stored registry credentials
       - POST=1
       - LOG_LEVEL=warning
+      # IPv4 only: hosts whose containers have no IPv6 can't bind [::]:2375
+      - DISABLE_IPV6=1
     volumes:
       - ${DOCKER_HOST_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
     networks:

@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     # Engine
     engine_secret_key: str = ""
 
+    # First-boot setup code (marketplace images): SHA-256 of the code, and a
+    # hint shown on the sign-in page ("your EC2 instance ID").
+    setup_code_sha256: str = ""
+    setup_code_hint: str = ""
+
     # Base domain for auto-generated site hostnames:
     #   {site}.{workspace}.{tenant}.{platform_domain}
     # "localhost" works on the engine host itself (browsers resolve *.localhost).

@@ -26,3 +26,11 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
+
+# Marketplace image builds
+marketplace/*/build/
+marketplace/gcp/terraform/.terraform/
+marketplace/gcp/terraform/**/.terraform/
+marketplace/gcp/terraform/**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*

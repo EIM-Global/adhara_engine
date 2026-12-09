@@ -1,6 +1,6 @@
 import { useAuth } from 'react-oidc-context'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { Server, LogIn, AlertTriangle, Terminal, Key } from 'lucide-react'
+import { Server, LogIn, AlertTriangle, Terminal, Key, Copy, Check, Sparkles } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { OIDC_ENABLED, useTokenAuth } from '../auth/AuthProvider'
 
@@ -113,15 +113,140 @@ function ConnectionStatus() {
 
 // ── Token Login (no Zitadel) ─────────────────────────────────────
 
+// ── First sign-in with the setup code (marketplace images) ───────
+
+interface ClaimStatus { available: boolean; claimed: boolean; hint: string | null }
+
+function SetupClaim({ status, onUseToken, onDone }: { status: ClaimStatus; onUseToken: () => void; onDone: (token: string) => void }) {
+  const [code, setCode] = useState('')
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [token, setToken] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  const claim = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      const res = await fetch('/api/v1/setup/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code.trim(), email: email.trim() || undefined }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(data.detail || `Setup failed (HTTP ${res.status})`)
+      } else {
+        setToken(data.token)
+      }
+    } catch {
+      setError('Could not connect to the engine')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const inputCls = `w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/10 text-white placeholder-gray-600
+                    focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500/40 text-sm`
+
+  if (token) {
+    return (
+      <div className="space-y-4" data-testid="claim-token">
+        <p className="text-sm text-gray-300 leading-relaxed">
+          This engine is yours. Below is your <strong>admin API token</strong>: it is shown only once
+          and gives full control. Save it in your password manager now.
+        </p>
+        <div className="flex items-center gap-2">
+          <code className="flex-1 break-all text-xs text-emerald-300 bg-black/40 border border-white/10 rounded-xl px-3 py-2.5"
+                style={{ fontFamily: 'var(--font-mono)' }}>{token}</code>
+          <button
+            type="button"
+            onClick={() => { navigator.clipboard?.writeText(token); setCopied(true) }}
+            className="p-2.5 rounded-xl border border-white/10 text-gray-300 hover:bg-white/5"
+            title="Copy"
+          >
+            {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+          </button>
+        </div>
+        <label className="flex items-center gap-2 text-sm text-gray-400 cursor-pointer">
+          <input type="checkbox" checked={saved} onChange={e => setSaved(e.target.checked)} />
+          I have saved the token
+        </label>
+        <button
+          disabled={!saved}
+          onClick={() => onDone(token)}
+          className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold
+                     hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          Continue to setup
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <form onSubmit={claim} className="space-y-4" data-testid="claim-form">
+      <div className="flex items-start gap-2 text-sm text-gray-300">
+        <Sparkles className="w-4 h-4 text-blue-400 mt-0.5 shrink-0" />
+        <p>
+          <strong>Set up this engine.</strong> Enter the setup code
+          {status.hint ? <> — {status.hint}</> : null} — to create the first admin account.
+        </p>
+      </div>
+      <div>
+        <label htmlFor="setup-code" className="block text-xs font-medium text-gray-400 mb-1.5">Setup code</label>
+        <input id="setup-code" value={code} onChange={e => setCode(e.target.value)} autoFocus required
+               className={inputCls} style={{ fontFamily: 'var(--font-mono)' }} autoComplete="off" />
+      </div>
+      <div>
+        <label htmlFor="owner-email" className="block text-xs font-medium text-gray-400 mb-1.5">Your email (optional)</label>
+        <input id="owner-email" type="email" value={email} onChange={e => setEmail(e.target.value)}
+               className={inputCls} placeholder="you@company.com" />
+      </div>
+      <button
+        type="submit"
+        disabled={busy}
+        className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-xl font-semibold
+                   hover:bg-blue-500 active:bg-blue-700 transition-colors disabled:opacity-50"
+        style={{ fontFamily: 'var(--font-display)' }}
+      >
+        <Key className="w-5 h-5" /> {busy ? 'Checking…' : 'Set up engine'}
+      </button>
+      {error && (
+        <div className="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/20">
+          <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+          <p className="text-sm text-red-300">{error}</p>
+        </div>
+      )}
+      <button type="button" onClick={onUseToken} className="w-full text-xs text-gray-500 hover:text-gray-300">
+        I already have an API token
+      </button>
+    </form>
+  )
+}
+
 function TokenLogin() {
   const { isAuthenticated, login } = useTokenAuth()
   const navigate = useNavigate()
   const [token, setToken] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
+  const [claimStatus, setClaimStatus] = useState<ClaimStatus | null>(null)
+  const [useToken, setUseToken] = useState(false)
+  const [after, setAfter] = useState('/dashboard')
+
+  useEffect(() => {
+    fetch('/api/v1/setup/claim')
+      .then(r => (r.ok ? r.json() : null))
+      .then(setClaimStatus)
+      .catch(() => setClaimStatus(null))
+  }, [])
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to={after} replace />
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -174,6 +299,13 @@ function TokenLogin() {
 
         {/* Token Sign In Card */}
         <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] backdrop-blur-sm p-8">
+          {claimStatus?.available && !useToken ? (
+            <SetupClaim
+              status={claimStatus}
+              onUseToken={() => setUseToken(true)}
+              onDone={(t) => { setAfter('/setup'); login(t) }}
+            />
+          ) : (<>
           <p className="text-gray-400 text-center text-sm mb-6 leading-relaxed">
             Enter your API token to manage sites, deployments, and infrastructure.
           </p>
@@ -221,6 +353,7 @@ function TokenLogin() {
               <span>Generate a token with <code className="text-gray-400" style={{ fontFamily: 'var(--font-mono)' }}>make token</code></span>
             </div>
           </div>
+          </>)}
         </div>
 
         {/* Footer */}

@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.routers import (
     jobs,
+    setup_claim,
     registry_credentials,
     engine,
     source,
@@ -86,6 +87,7 @@ app.include_router(registry_credentials.router)
 app.include_router(engine.router)
 app.include_router(retention.router)
 app.include_router(storage.router)
+app.include_router(setup_claim.router)
 
 
 # ── Rate Limiting ─────────────────────────────────────────────────
