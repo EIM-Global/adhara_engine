@@ -365,8 +365,19 @@ fi
 echo "── Repository ready ──"
 '
 
+# run_remote SCRIPT — run a bash script on the VM with a real TTY.
+# The script travels base64-encoded in the command line rather than on stdin,
+# so interactive prompts (e.g. the deploy-key pause) read the keyboard instead
+# of swallowing the next line of the script.
+run_remote() {
+  local encoded
+  encoded=$(printf '%s' "$1" | base64 | tr -d '\n')
+  gcloud compute ssh "$VM_NAME" --zone="$VM_ZONE" --ssh-flag=-t \
+    --command="echo ${encoded} | base64 -d > /tmp/adhara-remote.sh && bash /tmp/adhara-remote.sh; rc=\$?; rm -f /tmp/adhara-remote.sh; exit \$rc"
+}
+
 info "Running provisioning script on VM..."
-echo "$PROVISION_SCRIPT" | gcloud compute ssh "$VM_NAME" --zone="$VM_ZONE" --command="bash -s"
+run_remote "$PROVISION_SCRIPT"
 ok "VM provisioned"
 
 # ── Step 9: Configure & Start Engine ────────────────────────────────
@@ -397,24 +408,31 @@ if [ ! -f .env ]; then
 fi
 "
 
-# Set ADHARA_HOST
+# set_env KEY VALUE — replace an existing or commented-out KEY= line, else append.
+# (.env.example ships some keys commented out, e.g. "# ADHARA_HOST=localhost",
+# so a plain "sed s/^KEY=/" silently matches nothing.)
+STARTUP_SCRIPT+='
+set_env() {
+  local key="$1" value="$2"
+  if grep -qE "^#?[[:space:]]*${key}=" .env; then
+    sed -i -E "s|^#?[[:space:]]*${key}=.*|${key}=${value}|" .env
+  else
+    echo "${key}=${value}" >> .env
+  fi
+}
+'
+
 if [ -n "$DOMAIN" ]; then
   STARTUP_SCRIPT+="
 # Set domain and ACME email
-sed -i 's|^ADHARA_HOST=.*|ADHARA_HOST=${DOMAIN}|' .env 2>/dev/null || echo 'ADHARA_HOST=${DOMAIN}' >> .env
-if ! grep -q '^ADHARA_DOMAIN=' .env; then
-  echo 'ADHARA_DOMAIN=${DOMAIN}' >> .env
-fi
-if ! grep -q '^ACME_EMAIL=' .env; then
-  echo 'ACME_EMAIL=${ACME_EMAIL}' >> .env
-else
-  sed -i 's|^ACME_EMAIL=.*|ACME_EMAIL=${ACME_EMAIL}|' .env
-fi
+set_env ADHARA_HOST '${DOMAIN}'
+set_env ADHARA_DOMAIN '${DOMAIN}'
+set_env ACME_EMAIL '${ACME_EMAIL}'
 "
 else
   STARTUP_SCRIPT+="
 # Set host to VM IP
-sed -i 's|^ADHARA_HOST=.*|ADHARA_HOST=${VM_IP}|' .env 2>/dev/null || true
+set_env ADHARA_HOST '${VM_IP}'
 "
 fi
 
@@ -492,7 +510,7 @@ echo "════════════════════════�
 '
 
 info "Starting Adhara Engine on the VM..."
-echo "$STARTUP_SCRIPT" | gcloud compute ssh "$VM_NAME" --zone="$VM_ZONE" --command="bash -s"
+run_remote "$STARTUP_SCRIPT"
 
 # ── Done ─────────────────────────────────────────────────────────────
 
