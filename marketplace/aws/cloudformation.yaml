@@ -1,0 +1,264 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Adhara Engine: a self-hosted platform for deploying web apps, APIs and
+  containers. Launches one EC2 instance from the Adhara Engine AMI in an
+  existing public subnet. After launch, open the URL in the outputs and enter
+  the instance ID as the setup code.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Instance }
+        Parameters: [ImageId, InstanceType, RootVolumeSize, KeyName]
+      - Label: { default: Network }
+        Parameters: [VpcId, SubnetId, AllocateElasticIp, WebAccessCidr, SshAccessCidr]
+      - Label: { default: "Domain (optional, can be set later)" }
+        Parameters: [PlatformDomain, AcmeEmail]
+    ParameterLabels:
+      ImageId: { default: "AMI ID" }
+      InstanceType: { default: "Instance type" }
+      RootVolumeSize: { default: "Disk size (GiB)" }
+      KeyName: { default: "SSH key pair (optional)" }
+      VpcId: { default: "VPC" }
+      SubnetId: { default: "Public subnet" }
+      AllocateElasticIp: { default: "Use an Elastic IP" }
+      WebAccessCidr: { default: "Allowed web clients (CIDR)" }
+      SshAccessCidr: { default: "Allowed SSH clients (CIDR, optional)" }
+      PlatformDomain: { default: "Platform domain" }
+      AcmeEmail: { default: "Let's Encrypt email" }
+
+Parameters:
+  ImageId:
+    Type: AWS::EC2::Image::Id
+    Description: Adhara Engine AMI. AWS Marketplace fills this in for you.
+
+  InstanceType:
+    Type: String
+    Default: t3.large
+    AllowedValues:
+      - t3.medium
+      - t3.large
+      - t3.xlarge
+      - t3.2xlarge
+      - t3a.large
+      - t3a.xlarge
+      - m6i.large
+      - m6i.xlarge
+      - m6i.2xlarge
+      - m7i.large
+      - m7i.xlarge
+      - m7i.2xlarge
+      - c7i.xlarge
+      - c7i.2xlarge
+      - r7i.large
+      - r7i.xlarge
+    Description: >-
+      t3.large (2 vCPU, 8 GiB) runs the engine plus a handful of small apps.
+      Choose a larger type for more or heavier apps.
+
+  RootVolumeSize:
+    Type: Number
+    Default: 50
+    MinValue: 30
+    MaxValue: 16384
+    Description: Root disk in GiB (gp3, encrypted). Holds app images, builds and data.
+
+  KeyName:
+    Type: String
+    Default: ""
+    Description: >-
+      Name of an existing EC2 key pair for SSH. Leave empty for no key; you can
+      still reach the instance with EC2 Instance Connect or Session Manager if
+      your account allows it.
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC to launch into.
+
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: >-
+      A public subnet (route to an internet gateway) in the chosen VPC.
+
+  AllocateElasticIp:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      Give the instance a fixed public IP so its address (and DNS records you
+      point at it) survive a stop and start. With "false" the subnet's
+      automatic public IP is used.
+
+  WebAccessCidr:
+    Type: String
+    Default: 0.0.0.0/0
+    AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$
+    ConstraintDescription: Must be an IPv4 CIDR such as 203.0.113.0/24.
+    Description: >-
+      Who can reach the engine and the apps it hosts on ports 80 and 443.
+      0.0.0.0/0 means anyone on the internet.
+
+  SshAccessCidr:
+    Type: String
+    Default: ""
+    AllowedPattern: ^$|^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$
+    ConstraintDescription: Must be empty or an IPv4 CIDR such as 203.0.113.4/32.
+    Description: >-
+      Address range allowed to SSH (port 22), e.g. your IP as x.x.x.x/32.
+      Leave empty to keep port 22 closed.
+
+  PlatformDomain:
+    Type: String
+    Default: ""
+    AllowedPattern: ^$|^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$
+    ConstraintDescription: Must be empty or a domain name such as apps.example.com.
+    Description: >-
+      Domain your apps are served under (e.g. apps.example.com, with a
+      wildcard DNS record *.apps.example.com pointing at the instance). Leave
+      empty to start with <public-ip>.sslip.io, which works with no DNS setup.
+      You can change it later in the web UI.
+
+  AcmeEmail:
+    Type: String
+    Default: ""
+    AllowedPattern: ^$|^[^@\s]+@[^@\s]+\.[^@\s]+$
+    ConstraintDescription: Must be empty or an email address.
+    Description: Contact email for Let's Encrypt HTTPS certificates (optional).
+
+Conditions:
+  HasKeyName: !Not [!Equals [!Ref KeyName, ""]]
+  HasSsh: !Not [!Equals [!Ref SshAccessCidr, ""]]
+  UseEip: !Equals [!Ref AllocateElasticIp, "true"]
+
+Resources:
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Adhara Engine web access
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: !Ref WebAccessCidr
+          Description: HTTP (engine UI and apps)
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !Ref WebAccessCidr
+          Description: HTTPS (engine UI and apps)
+      Tags:
+        - Key: Name
+          Value: !Sub ${AWS::StackName}-adhara-engine
+
+  SshIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: HasSsh
+    Properties:
+      GroupId: !Ref SecurityGroup
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      CidrIp: !Ref SshAccessCidr
+      Description: SSH
+
+  # With an Elastic IP, the network interface and its address exist before the
+  # instance boots, so first boot already sees the final public IP.
+  NetworkInterface:
+    Type: AWS::EC2::NetworkInterface
+    Condition: UseEip
+    Properties:
+      SubnetId: !Ref SubnetId
+      GroupSet: [!Ref SecurityGroup]
+      Description: Adhara Engine
+      Tags:
+        - Key: Name
+          Value: !Sub ${AWS::StackName}-adhara-engine
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    Condition: UseEip
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub ${AWS::StackName}-adhara-engine
+
+  ElasticIpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Condition: UseEip
+    Properties:
+      AllocationId: !GetAtt ElasticIp.AllocationId
+      NetworkInterfaceId: !Ref NetworkInterface
+
+  # The instance must not boot before its Elastic IP is attached. DependsOn
+  # can't name a conditional resource, so depend on this handle, which refers
+  # to the association only when there is one.
+  ElasticIpReady:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    Metadata:
+      Association: !If [UseEip, !Ref ElasticIpAssociation, none]
+
+  Instance:
+    Type: AWS::EC2::Instance
+    DependsOn: ElasticIpReady
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      KeyName: !If [HasKeyName, !Ref KeyName, !Ref AWS::NoValue]
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: !Ref RootVolumeSize
+            Encrypted: true
+            DeleteOnTermination: true
+      NetworkInterfaces:
+        - !If
+          - UseEip
+          - DeviceIndex: "0"
+            NetworkInterfaceId: !Ref NetworkInterface
+          - DeviceIndex: "0"
+            SubnetId: !Ref SubnetId
+            GroupSet: [!Ref SecurityGroup]
+            AssociatePublicIpAddress: true
+      UserData:
+        Fn::Base64: !Sub |
+          #cloud-config
+          write_files:
+            - path: /etc/adhara/config
+              permissions: "0600"
+              content: |
+                PLATFORM_DOMAIN=${PlatformDomain}
+                ACME_EMAIL=${AcmeEmail}
+      Tags:
+        - Key: Name
+          Value: !Sub ${AWS::StackName}-adhara-engine
+
+
+Outputs:
+  Url:
+    Description: Open this in a browser (allow 2-3 minutes after the stack completes).
+    Value: !If
+      - UseEip
+      - !Sub http://${ElasticIp}
+      - !Sub http://${Instance.PublicIp}
+  SetupCode:
+    Description: >-
+      Enter this as the setup code on first visit. It can be used once and
+      returns your admin API token: store it safely.
+    Value: !Ref Instance
+  PublicIp:
+    Description: Point DNS here (an A record for your domain and a wildcard for *.domain).
+    Value: !If [UseEip, !Ref ElasticIp, !GetAtt Instance.PublicIp]
+  SshCommand:
+    Condition: HasSsh
+    Description: SSH in, then run "sudo adhara-info" for status and next steps.
+    Value: !If
+      - UseEip
+      - !Sub ssh ubuntu@${ElasticIp}
+      - !Sub ssh ubuntu@${Instance.PublicIp}

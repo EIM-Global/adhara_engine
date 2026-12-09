@@ -1,0 +1,91 @@
+# Blueprint metadata for Google Cloud Marketplace. Regenerate after changing
+# variables or outputs:  cft blueprint metadata -p . -d   (then re-check by hand)
+apiVersion: blueprints.cloud.google.com/v1alpha1
+kind: BlueprintMetadata
+metadata:
+  name: adhara-engine
+  annotations:
+    config.kubernetes.io/local-config: "true"
+spec:
+  info:
+    title: Adhara Engine
+    version: 1.0.0
+    actuationTool:
+      flavor: Terraform
+      version: ">= 1.3"
+    description:
+      tagline: Self-hosted platform for deploying web apps, APIs and containers.
+  content:
+    examples:
+      - name: simple
+        location: examples/simple
+  interfaces:
+    variables:
+      - name: project_id
+        varType: string
+        required: true
+      - name: goog_cm_deployment_name
+        varType: string
+        defaultValue: adhara-engine
+      - name: source_image
+        varType: string
+      - name: zone
+        varType: string
+        defaultValue: us-central1-a
+      - name: machine_type
+        varType: string
+        defaultValue: e2-standard-2
+      - name: boot_disk_type
+        varType: string
+        defaultValue: pd-balanced
+      - name: boot_disk_size
+        varType: number
+        defaultValue: 50
+      - name: network
+        varType: string
+        defaultValue: default
+      - name: subnetwork
+        varType: string
+        defaultValue: ""
+      - name: external_ip
+        varType: string
+        defaultValue: STATIC
+      - name: enable_tcp_80
+        varType: bool
+        defaultValue: true
+      - name: enable_tcp_443
+        varType: bool
+        defaultValue: true
+      - name: web_source_ranges
+        varType: string
+        defaultValue: 0.0.0.0/0
+      - name: enable_tcp_22
+        varType: bool
+        defaultValue: false
+      - name: ssh_source_ranges
+        varType: string
+        defaultValue: 35.235.240.0/20
+      - name: platform_domain
+        varType: string
+        defaultValue: ""
+      - name: acme_email
+        varType: string
+        defaultValue: ""
+    outputs:
+      - name: site_url
+      - name: admin_url
+      - name: setup_code
+      - name: instance_name
+      - name: instance_self_link
+      - name: instance_zone
+      - name: instance_machine_type
+      - name: instance_nat_ip
+      - name: instance_network
+  requirements:
+    roles:
+      - level: Project
+        roles:
+          - roles/compute.admin
+          - roles/iam.serviceAccountUser
+    services:
+      - compute.googleapis.com

@@ -1157,6 +1157,15 @@ Once running, these services are available:
 | **Registry** | Docker Registry v2 (local) |
 | **CLI** | Typer + httpx + Rich |
 
+## Cloud Marketplaces (AWS and Google Cloud)
+
+Adhara Engine can be sold as a ready-to-run VM image on AWS Marketplace and
+Google Cloud Marketplace. Buyers launch it, open `http://<ip>` and enter a
+one-time setup code (the EC2 instance ID on AWS) to get the admin token. The
+Packer builds, first-boot scripts, CloudFormation template, Terraform module
+and the step-by-step seller checklist are in
+[`marketplace/README.md`](marketplace/README.md).
+
 ## Further Documentation
 
 | Guide | Description |
