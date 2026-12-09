@@ -79,8 +79,11 @@ For image-based sites: deploy a new image tag with `deploy_app` (same slug, new
 3. Send the **complete** file set again (`deploy_app` with the same slug, `push_source`,
    or `site push T/W/S ./dir`). Each push replaces the whole source. If you omit
    `runtime` and include no Dockerfile, the engine reuses the previously generated one.
-4. If the new version misbehaves: `rollback_site` / `site rollback T/W/S` — redeploys
-   the previous image in seconds, no rebuild.
+4. A new version that doesn't answer its health check never takes over: the deploy
+   fails with the reason and the previous version keeps serving. If it runs but
+   misbehaves: `rollback_site` / `site rollback T/W/S` — puts the previous release's
+   image and config back in seconds, no rebuild (`list_releases` shows the versions;
+   `restore_env=False` / `--keep-env` keeps today's env vars).
 
 ## Report back
 

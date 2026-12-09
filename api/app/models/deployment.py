@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -40,5 +40,12 @@ class Deployment(Base):
     )
     deployed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deployed_by: Mapped[str | None] = mapped_column(String(255))
+    # What made this release: build | rollback | restart | deploy (see services/releases.py)
+    trigger: Mapped[str | None] = mapped_column(String(32))
+    # Config it ran with — container_port, health_check_path, runtime_env — so a
+    # rollback can put back exactly this release.
+    config_snapshot: Mapped[dict | None] = mapped_column(JSONB)
+    # For a rollback: the version it restored.
+    restored_from_version: Mapped[int | None] = mapped_column(Integer)
 
     site = relationship("Site", back_populates="deployments")

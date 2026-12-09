@@ -164,18 +164,74 @@ def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
             wait_and_report(run_id, path if "/" in path else agent_ops.site_path(c, site), timeout)
         handle(_run)
 
-    @site_app.command("rollback")
-    def site_rollback(
+    @site_app.command("releases")
+    def site_releases(
         path: str = typer.Argument(..., help="tenant/workspace/site or site UUID"),
-        version: Optional[int] = typer.Option(None, "--version", "-v", help="Deployment version (default: previous)"),
-        wait: bool = typer.Option(True, "--wait/--no-wait"),
-        timeout: int = typer.Option(600, "--timeout"),
+        limit: int = typer.Option(20, "--limit", "-n"),
     ):
-        """Redeploy a previous version's image (no rebuild)."""
+        """List a site's versions (releases), newest first, and which can be rolled back to."""
         def _run():
             c = get_client()
             site = agent_ops.site_ref(c, path)
-            res = c.rollback_site(site["id"], version=version)
+            rows = c.list_releases(site["id"], limit=limit)
+            if is_json_mode():
+                print_json(rows)
+                return
+            for r in rows:
+                r["v"] = f"v{r['version']}" + (" ◀ live" if r["is_live"] else "")
+                why = r.get("trigger") or ""
+                if r.get("restored_from_version"):
+                    why += f" of v{r['restored_from_version']}"
+                r["why"] = why
+                ch = r.get("env_changes") or {}
+                r["env"] = ", ".join(
+                    [f"+{k}" for k in ch.get("added", [])] + [f"-{k}" for k in ch.get("removed", [])]
+                    + [f"~{k}" for k in ch.get("changed", [])]
+                )
+                r["when"] = (r.get("deployed_at") or r.get("created_at") or "")[:19].replace("T", " ")
+                r["rollback"] = "yes" if r["can_rollback"] else ""
+                r["note"] = (r.get("error") or "")[:60]
+            print_table(
+                [("v", "Version"), ("status", "Status"), ("why", "Trigger"), ("when", "When"),
+                 ("image", "Image"), ("env", "Env changes"), ("rollback", "Can roll back"),
+                 ("note", "Error")],
+                rows, title=f"Releases — {path}",
+            )
+        handle(_run)
+
+    @site_app.command("rollback")
+    def site_rollback(
+        path: str = typer.Argument(..., help="tenant/workspace/site or site UUID"),
+        version: Optional[int] = typer.Option(None, "--version", "-v",
+                                              help="Release to put back (default: the previous good one)"),
+        keep_env: bool = typer.Option(False, "--keep-env",
+                                      help="Keep today's env vars instead of restoring that release's"),
+        yes: bool = typer.Option(False, "--yes", "-y", help="Don't ask for confirmation"),
+        wait: bool = typer.Option(True, "--wait/--no-wait"),
+        timeout: int = typer.Option(600, "--timeout"),
+    ):
+        """Put back an earlier release: its image (no rebuild) and the config it ran with."""
+        def _run():
+            c = get_client()
+            site = agent_ops.site_ref(c, path)
+            pv = c.rollback_preview(site["id"], version=version, restore_env=not keep_env)
+            tgt, cur = pv["target"], pv.get("current") or {}
+            err_console.print(f"Roll back {path}: v{cur.get('version', '?')} → v{tgt['version']} "
+                              f"(deployed {(tgt.get('deployed_at') or '')[:16].replace('T', ' ')})")
+            for key, ch in pv["changes"].items():
+                if key == "env":
+                    parts = [f"+{k}" for k in ch["added"]] + [f"-{k}" for k in ch["removed"]] \
+                        + [f"~{k}" for k in ch["changed"]]
+                    verb = "restored" if ch["restored"] else "NOT restored (--keep-env)"
+                    err_console.print(f"  env vars {verb}: {', '.join(parts)}")
+                else:
+                    err_console.print(f"  {key}: {ch['from']} → {ch['to']}")
+            for w in pv["warnings"]:
+                err_console.print(f"  [yellow]![/yellow] {w}")
+            if not yes and sys.stdin.isatty() and not is_json_mode():
+                if not typer.confirm("Roll back?", default=True):
+                    raise typer.Exit(1)
+            res = c.rollback_site(site["id"], version=tgt["version"], restore_env=not keep_env)
             if not wait:
                 print_detail(res, f"Rollback — {path}")
                 return

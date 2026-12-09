@@ -56,6 +56,7 @@ async def start_pipeline(
     commit_sha: str | None = None,
     build_driver: str | None = None,
     image_ref: str | None = None,
+    options: dict | None = None,
 ) -> PipelineRun:
     """Create a PipelineRun for a site and enqueue it."""
     run = PipelineRun(
@@ -68,6 +69,7 @@ async def start_pipeline(
         status="pending",
         build_driver=build_driver or site.build_driver,
         image_ref=image_ref,
+        options=options,
         triggered_by=user.get("sub", "unknown"),
     )
     db.add(run)

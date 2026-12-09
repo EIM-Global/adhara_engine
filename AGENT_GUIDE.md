@@ -213,7 +213,9 @@ The response (and `GET`) is `{"runtime_env": {...}, "build_env": {...}}`.
 | `POST` | `/sites/{site_id}/deploy` | Trigger deployment (returns 202) |
 | `POST` | `/sites/{site_id}/stop` | Stop container |
 | `POST` | `/sites/{site_id}/restart` | Restart from the current image (no rebuild) |
-| `POST` | `/sites/{site_id}/rollback` | Redeploy an earlier version's image (see below) |
+| `GET` | `/sites/{site_id}/releases` | Release history: what each version changed, which can be rolled back to |
+| `GET` | `/sites/{site_id}/rollback/preview` | What a rollback would change, without doing it |
+| `POST` | `/sites/{site_id}/rollback` | Put an earlier release back (see below) |
 | `POST` | `/sites/{site_id}/exec` | Run a command in the live container (see below) |
 | `GET` | `/sites/{site_id}/status` | Container status |
 | `GET` | `/sites/{site_id}/logs?tail=100` | Container logs |
@@ -367,11 +369,41 @@ like `index.docker.io` are normalized), `ghcr.io`, `registry.gitlab.com`,
 A pull without a matching login fails the build stage with a message naming the
 `registry login` command to run.
 
-### Rollback
+### Releases and rollback
 
-`POST /sites/{site_id}/rollback` with `{}` (previous live version), `{"version": 3}` or
-`{"deployment_id": "..."}`. Redeploys that deployment's image without rebuilding (and
-points uploaded-source sites back at that version's source). Returns `pipeline_run_id`.
+Every deployment is a **release** with a version number: a build, a config change
+(env vars + restart), or a rollback. Each release records the image digest *and* the
+config it ran with (container port, health check path, runtime env vars).
+
+**Deploys are health-gated.** A new release starts next to nothing: the engine stops the
+current container (keeping it), starts the new one and waits up to
+`DEPLOY_HEALTH_TIMEOUT` seconds (default 60; `0` = only check it stays up) for any
+HTTP response below 500 on the health check path. If it never answers or exits, the new
+container is removed and the previous one is started again — the site keeps serving the
+old release, the pipeline/restart fails with the reason, and the release is marked
+`failed`. Expect a few seconds of downtime during the switch.
+
+`GET /sites/{site_id}/releases` lists releases newest first: `status` (`live`,
+`rolled_back` = a previous release, `failed`), `trigger` (`build`, `restart`, `rollback`,
+`deploy`), `restored_from_version`, `image`, `image_available` (`local` / `registry` /
+`missing`), `env_changes` (names added/removed/changed vs the release before — never
+values), `can_rollback` and `error`.
+
+`GET /sites/{site_id}/rollback/preview?version=3&restore_env=true` returns `current`,
+`target`, `changes` (image, port, health path, env names, source) and `warnings` (for
+example git auto-deploy would redeploy the branch on the next push).
+
+`POST /sites/{site_id}/rollback` with `{}` (previous good release with a different
+image), `{"version": 3}` or `{"deployment_id": "..."}`, plus `"restore_env": false` to keep
+today's env vars (a rotated secret, say) and only roll back the code. It starts the old
+image without rebuilding, restores that release's config, points uploaded-source sites
+back at that version's source, and returns `pipeline_run_id` with the same `changes` and
+`warnings`. Restoring env needs `site:env` as well as `site:deploy`. Rolling back to the
+live release or to a release that never ran returns 409. A rollback is itself a new
+release, so it can be undone the same way.
+
+The health monitor restarts a site after 3 failed checks, rolls it back to the previous
+release after 5 and alerts after 10.
 
 ### Exec
 
@@ -419,7 +451,8 @@ adhara-engine mcp --read-only          # only tools that change nothing
 MCP tools: `engine_overview`, `list_sites`, `get_site`, `get_logs`, `get_pipeline`,
 `read_source`, `get_env` (values masked unless `reveal`), `get_job`, `list_jobs`,
 `list_registry_logins`, `deploy_app` (files or image), `push_source`, `set_registry_login`,
-`remove_registry_login`, `create_site`, `deploy_site`, `rollback_site`, `restart_site`,
+`remove_registry_login`, `create_site`, `deploy_site`, `list_releases`, `rollback_site`
+(`preview_only`, `restore_env`), `restart_site`,
 `stop_site`, `set_env`, `exec_in_site`, `run_program`, `cancel_job`, `list_domains`,
 `add_domain`, `verify_domain`, `remove_domain`. Tools that take `workspace` default to the
 profile's default workspace.
@@ -434,7 +467,8 @@ echo "$TOKEN" | adhara-engine registry login ghcr.io -u my-bot --password-stdin 
 adhara-engine registry logins -w acme/tools          # or --tenant acme for all workspaces
 adhara-engine site push acme/tools/hello ./hello          # new version from a directory
 adhara-engine site source acme/tools/hello -o ./hello     # download current source
-adhara-engine site rollback acme/tools/hello [--version 3]
+adhara-engine site releases acme/tools/hello              # versions, what changed, rollback targets
+adhara-engine site rollback acme/tools/hello [--version 3] [--keep-env] [-y]   # shows changes, asks
 adhara-engine site exec acme/tools/hello -- ls -la /app   # exits with the command's code
 adhara-engine run acme/tools -d ./script -r python -- python main.py
 adhara-engine run acme/tools -i alpine:3.20 --no-network -- sh -c 'echo hi'

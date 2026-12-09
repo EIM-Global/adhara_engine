@@ -24,7 +24,7 @@ from app.models.pipeline import PipelineRun, PipelineStage
 from app.models.site import Site
 from app.models.tenant import Tenant
 from app.models.workspace import Workspace
-from app.services import registry_auth, source_uploads
+from app.services import registry_auth, releases, source_uploads
 from app.services.build_drivers import get_build_driver
 from app.services.build_drivers.base import BuildRequest
 from app.services.scan_drivers import get_scan_driver
@@ -139,35 +139,25 @@ async def run_pipeline(ctx: dict, pipeline_run_id: str) -> dict:
             for name in ("clone", "scan", "build", "push"):
                 _skip_stage(db, stages[name], f"Rollback to {run.image_ref} — nothing to build")
             final_image = run.image_ref
-            # Point an upload-based site back at the source of the restored
-            # version, so "read deployed source" and the next push start from it.
-            target = (
-                db.query(Deployment)
-                .filter(Deployment.site_id == site.id, Deployment.image_tag == run.image_ref)
-                .order_by(Deployment.version.desc())
-                .first()
-            )
-            if target and source_uploads.parse_ref(target.source_ref):
-                site.source_url = target.source_ref
-                db.commit()
         else:
             final_image = await _build_image(db, run, site, stages, driver, build_request)
             if final_image is None:
                 return {"status": "failed", "error": "Build failed"}
 
         # ── Stage 5: Deploy ───────────────────────────────────────
-        previous_deployment_id = site.current_deployment_id
-        deploy_result = await _run_deploy_stage(
+        deploy_result, restored = await _run_deploy_stage(
             db, stages["deploy"], site, workspace, tenant, final_image, run
         )
         if not deploy_result:
+            if restored:
+                # The new version failed its health check and the previous one
+                # was put back: the site is still up on the release it had.
+                _fail_run(db, run, "Deploy failed; previous version restored")
+                site.status = "running"
+                db.commit()
+                return {"status": "failed", "error": "New version unhealthy; previous version restored"}
             _fail_run(db, run, "Deploy failed", site=site)
             return {"status": "failed", "error": "Deploy failed"}
-
-        if run.trigger == "rollback" and previous_deployment_id:
-            replaced = db.get(Deployment, previous_deployment_id)
-            if replaced and replaced.id != deploy_result.id:
-                replaced.status = "rolled_back"
 
         # Pipeline succeeded
         run.status = "succeeded"
@@ -461,16 +451,21 @@ async def _run_deploy_stage(
     tenant: Tenant,
     image_tag: str,
     run: PipelineRun,
-) -> Deployment | None:
-    """Execute the deploy stage — create Deployment record and start container."""
+) -> tuple[Deployment | None, bool]:
+    """Execute the deploy stage — create the release record and start its container.
+
+    Returns (deployment or None, previous_version_restored)."""
     stage.status = "running"
     stage.started_at = datetime.now(timezone.utc)
     db.commit()
 
     start = time.monotonic()
     logs = []
+    restored = False
+    deployment = None
 
     try:
+        cfg, rollback_of = releases.config_for_run(db, site, run)
         # Auto-assign host port if not set
         if not site.host_port:
             site.host_port = allocate_port(db, str(site.id))
@@ -486,21 +481,30 @@ async def _run_deploy_stage(
         next_version = (last_deploy.version + 1) if last_deploy else 1
 
         # Create deployment record
+        is_rollback = run.trigger == "rollback"
         deployment = Deployment(
             site_id=site.id,
             tenant_id=site.tenant_id,
             version=next_version,
-            source_ref=site.source_url,
+            source_ref=(rollback_of.source_ref if is_rollback and rollback_of else site.source_url),
             image_tag=image_tag,
-            container_port=site.container_port,
+            container_port=cfg["container_port"],
             host_port=site.host_port,
             status="deploying",
+            deployed_by=run.triggered_by,
+            trigger=releases.TRIGGER_ROLLBACK if is_rollback else releases.TRIGGER_BUILD,
+            config_snapshot=releases.snapshot(cfg),
+            restored_from_version=rollback_of.version if is_rollback and rollback_of else None,
         )
         db.add(deployment)
         db.commit()
         db.refresh(deployment)
 
-        logs.append(f"Deployment v{next_version} created")
+        if is_rollback and rollback_of:
+            logs.append(f"Release v{next_version}: rollback to v{rollback_of.version}"
+                        + ("" if (run.options or {}).get("restore_env", True) else " (keeping current env vars)"))
+        else:
+            logs.append(f"Release v{next_version} created")
 
         # Build runtime env
         runtime_env = {}
@@ -509,9 +513,9 @@ async def _run_deploy_stage(
         # NOTE: Workspace API key is no longer injected into containers.
         # Use per-deployment scoped tokens instead (see PR-8/PR-16).
         runtime_env["ADHARA_PUBLIC_URL"] = f"http://localhost:{site.host_port}"
-        runtime_env.update(site.runtime_env or {})
+        runtime_env.update(cfg["runtime_env"])
 
-        # Deploy using LocalDeployTarget (blue-green)
+        # Deploy using LocalDeployTarget (health-gated; restores the old container on failure)
         target = LocalDeployTarget()
         config = DeployConfig(
             site_id=str(site.id),
@@ -522,10 +526,10 @@ async def _run_deploy_stage(
             source_type="docker_image",  # We already built the image
             source_url=image_tag,
             dockerfile_path=site.dockerfile_path or "Dockerfile",
-            container_port=site.container_port,
+            container_port=cfg["container_port"],
             host_port=site.host_port,
             runtime_env=runtime_env,
-            health_check_path=site.health_check_path,
+            health_check_path=cfg["health_check_path"],
             custom_domains=site.custom_domains or [],
         )
 
@@ -547,19 +551,28 @@ async def _run_deploy_stage(
 
         duration_ms = int((time.monotonic() - start) * 1000)
 
+        if result.logs:
+            logs.append(result.logs)
         if result.success:
-            deployment.status = "live"
+            releases.mark_live(db, site, deployment)
             deployment.deployed_at = datetime.now(timezone.utc)
             deployment.build_logs = "\n".join(logs)
             site.current_deployment_id = deployment.id
             site.active_container_id = result.container_id
+            if is_rollback:
+                releases.apply_config(site, cfg)
+                # Point an upload-based site back at the restored source, so
+                # "read deployed source" and the next push start from it.
+                if rollback_of and source_uploads.parse_ref(rollback_of.source_ref):
+                    site.source_url = rollback_of.source_ref
 
             stage.status = "passed"
-            stage.logs = "\n".join(logs)
             logs.append(f"Container started: {result.container_id}")
+            stage.logs = "\n".join(logs)
         else:
+            restored = result.restored_previous
             deployment.status = "failed"
-            deployment.deploy_logs = result.error
+            deployment.deploy_logs = (result.error or "") + ("\n\n" + result.logs if result.logs else "")
 
             stage.status = "failed"
             stage.error = result.error
@@ -569,16 +582,19 @@ async def _run_deploy_stage(
         stage.duration_ms = duration_ms
         db.commit()
 
-        return deployment if result.success else None
+        return (deployment if result.success else None), restored
 
     except Exception as e:
         logger.exception(f"Deploy stage failed: {e}")
+        if deployment is not None and deployment.status == "deploying":
+            deployment.status = "failed"
+            deployment.deploy_logs = str(e)
         stage.status = "failed"
         stage.error = str(e)
         stage.finished_at = datetime.now(timezone.utc)
         stage.duration_ms = int((time.monotonic() - start) * 1000)
         db.commit()
-        return None
+        return None, False
 
 
 def _fail_run(

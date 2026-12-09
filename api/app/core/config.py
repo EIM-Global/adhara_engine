@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     # Serve site hostnames over HTTPS too (Let's Encrypt HTTP-01 via Traefik;
     # needs ACME_EMAIL and a real, publicly resolvable platform_domain).
     sites_https: bool = False
+    # Deploys wait this long for the new container to answer on its health
+    # check path before switching over; if it doesn't, the previous container
+    # is put back automatically. 0 = only check the container stays running.
+    deploy_health_timeout: int = 60
 
     # Public IP of the engine server (shown in A record DNS instructions)
     # Set this to the actual public IP once deployed

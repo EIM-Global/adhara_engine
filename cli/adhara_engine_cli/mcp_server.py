@@ -34,7 +34,9 @@ Typical flows:
   and deploy_app/push_source the full new file set.
 - Run an existing container image (public or private registry): deploy_app with image;
   private registries need a login (list_registry_logins / set_registry_login).
-- Rebuild from git, or re-pull an image's tag: deploy_site. Undo a bad release: rollback_site.
+- Rebuild from git, or re-pull an image's tag: deploy_site. Undo a bad release: rollback_site
+  (list_releases shows the versions; preview_only=True shows what would change). Deploys are
+  health-checked: a new version that doesn't come up is swapped back out automatically.
 - Custom domains: add_domain returns DNS records for the user to create; verify_domain
   checks them. Each site also has a platform hostname (see below).
 - Debug: get_site (status, current deployment), get_logs, get_pipeline, exec_in_site.
@@ -351,12 +353,27 @@ def build_server(base_url: str | None = None, token: str | None = None,
             return wait_summary(res["pipeline_run_id"], min(timeout_seconds, 1800), path_of(site, s))
         return res
 
-    @tool(destructive=True, title="Roll back")
-    def rollback_site(site: str, version: int | None = None, wait: bool = True) -> dict:
-        """Redeploy a previous deployment's image without rebuilding.
-        Default target: the previous live version."""
+    @tool(read_only=True, title="List releases")
+    def list_releases(site: str, limit: int = 15) -> list:
+        """A site's versions, newest first: status (live / rolled_back / failed), what
+        made each one (build, restart, rollback), when, its image, which env var names
+        changed, and whether it can be rolled back to. Values of env vars are never shown."""
         s = agent_ops.site_ref(client, site)
-        res = client.rollback_site(s["id"], version=version)
+        return client.list_releases(s["id"], limit=limit)
+
+    @tool(destructive=True, title="Roll back")
+    def rollback_site(site: str, version: int | None = None, restore_env: bool = True,
+                      preview_only: bool = False, wait: bool = True) -> dict:
+        """Put back an earlier release: its image (no rebuild) and the config it ran with
+        (port, health check path and, unless restore_env=False, its env vars).
+        Default target: the previous good release. preview_only=True returns what would
+        change without doing it — show that to the user before rolling back production.
+        Rollbacks are health-checked: if the old release doesn't come up, the current one
+        keeps serving."""
+        s = agent_ops.site_ref(client, site)
+        if preview_only:
+            return client.rollback_preview(s["id"], version=version, restore_env=restore_env)
+        res = client.rollback_site(s["id"], version=version, restore_env=restore_env)
         if wait:
             res["pipeline"] = wait_summary(res["pipeline_run_id"], 600, path_of(site, s))
         return res

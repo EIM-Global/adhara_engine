@@ -41,7 +41,7 @@ from app.schemas.pipeline import (
     PipelineRunResponse,
     PipelineRunSummary,
 )
-from app.services import container_manager, pipeline_queue
+from app.services import container_manager, pipeline_queue, releases
 
 router = APIRouter(tags=["deployments"])
 logger = logging.getLogger(__name__)
@@ -122,10 +122,19 @@ async def restart_site(
     """Restart a site's container."""
     await authorize(user, Permission.SITE_RESTART, "site", site_id, db)
     try:
-        await container_manager.restart_site(db, str(site_id))
-        return {"status": "restarted", "site_id": str(site_id)}
+        deployment = await container_manager.restart_site(db, str(site_id))
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    if deployment.status == "failed":
+        site = db.get(Site, site_id)
+        still_up = site is not None and site.status == "running"
+        raise HTTPException(
+            status_code=409,
+            detail=(f"Restart failed: {deployment.deploy_logs or 'the new container did not start'}"
+                    + ("" if still_up or "restored" in (deployment.deploy_logs or "")
+                       else " The site is down — roll back to a previous release.")),
+        )
+    return {"status": "restarted", "site_id": str(site_id), "version": deployment.version}
 
 
 # ── Logs / Status ────────────────────────────────────────────────────
@@ -346,6 +355,7 @@ async def retry_pipeline(
         commit_sha=old_run.commit_sha,
         build_driver=old_run.build_driver,
         image_ref=old_run.image_ref if old_run.trigger == "rollback" else None,
+        options=old_run.options if old_run.trigger == "rollback" else None,
     )
 
     return {
@@ -359,10 +369,111 @@ async def retry_pipeline(
 
 
 class RollbackRequest(BaseModel):
-    """Pick the deployment to return to; defaults to the previous live one."""
+    """Pick the release to return to; defaults to the previous good one."""
 
     deployment_id: uuid.UUID | None = None
     version: int | None = None
+    restore_env: bool = Field(
+        True, description="Also put back the env vars that release ran with (False keeps today's)"
+    )
+
+
+def _load_site(db: Session, site_id: uuid.UUID) -> Site:
+    site = db.query(Site).filter(Site.id == site_id).first()
+    if not site:
+        raise HTTPException(status_code=404, detail="Site not found")
+    return site
+
+
+def _pick(db: Session, site: Site, version: int | None, deployment_id: uuid.UUID | None):
+    try:
+        return releases.pick_target(db, site, version=version, deployment_id=deployment_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+@router.get("/api/v1/sites/{site_id}/releases")
+async def list_releases(
+    site_id: uuid.UUID,
+    limit: int = 30,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_auth),
+):
+    """Every version of the site, newest first: what ran, when, why, by whom,
+    which env vars changed from the version before, and whether it can be
+    rolled back to (its image is still available)."""
+    await authorize(user, Permission.SITE_VIEW, "site", site_id, db)
+    site = _load_site(db, site_id)
+    rows = (
+        db.query(Deployment)
+        .filter(Deployment.site_id == site_id)
+        .order_by(Deployment.version.desc())
+        .limit(max(1, min(limit, 200)) + 1)
+        .all()
+    )
+    try:
+        import docker
+        client = docker.from_env()
+    except Exception:
+        client = None
+    current = db.get(Deployment, site.current_deployment_id) if site.current_deployment_id else None
+    out = []
+    for i, d in enumerate(rows[:limit]):
+        older = rows[i + 1] if i + 1 < len(rows) else None
+        snap = d.config_snapshot or {}
+        prev_snap = (older.config_snapshot or {}) if older else {}
+        env_changes = (
+            releases.env_diff(prev_snap.get("runtime_env"), snap.get("runtime_env"))
+            if older and "runtime_env" in snap and "runtime_env" in prev_snap else None
+        )
+        is_live = d.id == site.current_deployment_id
+        availability = (
+            await asyncio.to_thread(releases.image_availability, client, d.image_tag)
+            if client and d.image_tag else ("missing" if not d.image_tag else "unknown")
+        )
+        out.append({
+            "id": str(d.id),
+            "version": d.version,
+            "status": d.status,
+            "is_live": is_live,
+            "trigger": d.trigger,
+            "restored_from_version": d.restored_from_version,
+            "image": d.image_tag,
+            "image_available": availability,
+            "same_image_as_live": bool(current and d.image_tag and d.image_tag == current.image_tag),
+            "source_ref": d.source_ref,
+            "container_port": snap.get("container_port", d.container_port),
+            "health_check_path": snap.get("health_check_path"),
+            "env_keys": sorted((snap.get("runtime_env") or {}).keys()) if "runtime_env" in snap else None,
+            "env_changes": env_changes,
+            "has_config_snapshot": bool(snap),
+            "deployed_by": d.deployed_by,
+            "created_at": d.created_at.isoformat() if d.created_at else None,
+            "deployed_at": d.deployed_at.isoformat() if d.deployed_at else None,
+            "can_rollback": (not is_live and d.status in ("live", "rolled_back")
+                             and bool(d.image_tag) and availability != "missing"),
+            "error": (d.deploy_logs or "").split("\n", 1)[0][:500] if d.status == "failed" else None,
+        })
+    return out
+
+
+@router.get("/api/v1/sites/{site_id}/rollback/preview")
+async def rollback_preview(
+    site_id: uuid.UUID,
+    version: int | None = None,
+    deployment_id: uuid.UUID | None = None,
+    restore_env: bool = True,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_auth),
+):
+    """What a rollback would change (image, port, health path, env var names,
+    source), without doing it. Defaults to the previous good release."""
+    await authorize(user, Permission.SITE_VIEW, "site", site_id, db)
+    site = _load_site(db, site_id)
+    target = _pick(db, site, version, deployment_id)
+    return releases.preview(db, site, target, restore_env=restore_env)
 
 
 @router.post("/api/v1/sites/{site_id}/rollback", status_code=202)
@@ -372,37 +483,23 @@ async def rollback_site(
     db: Session = Depends(get_db),
     user: dict = Depends(require_auth),
 ):
-    """Redeploy the image of an earlier deployment without rebuilding.
+    """Put back an earlier release: its image (no rebuild) and, by default, the
+    config it ran with (port, health check path, env vars).
 
     Runs as a pipeline (trigger "rollback") whose build stages are skipped,
-    so it is tracked, cancellable and retryable like any other deploy.
+    so it is tracked, cancellable and retryable like any other deploy, and
+    health-checked: if the old release doesn't come up, the current one stays.
     """
     await authorize(user, Permission.SITE_ROLLBACK, "site", site_id, db)
-    site = db.query(Site).filter(Site.id == site_id).first()
-    if not site:
-        raise HTTPException(status_code=404, detail="Site not found")
-
-    query = db.query(Deployment).filter(
-        Deployment.site_id == site_id, Deployment.image_tag.isnot(None)
-    )
-    if body and body.deployment_id:
-        target = query.filter(Deployment.id == body.deployment_id).first()
-    elif body and body.version is not None:
-        target = query.filter(Deployment.version == body.version).first()
-    else:
-        current = db.get(Deployment, site.current_deployment_id) if site.current_deployment_id else None
-        prev = query.filter(Deployment.status == "live")
-        if current:
-            prev = prev.filter(Deployment.version < current.version)
-        target = prev.order_by(Deployment.version.desc()).first()
-
-    if target is None:
-        raise HTTPException(
-            status_code=404,
-            detail="No earlier deployment with a built image to roll back to",
-        )
-    if target.id == site.current_deployment_id:
-        raise HTTPException(status_code=409, detail=f"v{target.version} is already the live deployment")
+    site = _load_site(db, site_id)
+    body = body or RollbackRequest()
+    target = _pick(db, site, body.version, body.deployment_id)
+    if body.restore_env and (target.config_snapshot or {}).get("runtime_env") is not None:
+        # Putting env vars back changes secrets too: needs the env permission.
+        if releases.env_diff(site.runtime_env, target.config_snapshot["runtime_env"]) != \
+                {"added": [], "removed": [], "changed": []}:
+            await authorize(user, Permission.SITE_ENV, "site", site_id, db)
+    changes = releases.preview(db, site, target, restore_env=body.restore_env)
 
     run = await pipeline_queue.start_pipeline(
         db,
@@ -411,6 +508,7 @@ async def rollback_site(
         trigger="rollback",
         git_ref=f"rollback:v{target.version}",
         image_ref=target.image_tag,
+        options={"target_deployment_id": str(target.id), "restore_env": body.restore_env},
     )
     return {
         "pipeline_run_id": str(run.id),
@@ -418,6 +516,9 @@ async def rollback_site(
         "target_version": target.version,
         "target_deployment_id": str(target.id),
         "image": target.image_tag,
+        "restore_env": body.restore_env,
+        "changes": changes["changes"],
+        "warnings": changes["warnings"],
         "message": f"Rolling back to v{target.version}. Track with GET /api/v1/pipelines/{run.id}",
     }
 

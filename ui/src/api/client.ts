@@ -105,6 +105,69 @@ export interface Deployment {
   deployed_at?: string;
 }
 
+export interface EnvChanges {
+  added: string[];
+  removed: string[];
+  changed: string[];
+}
+
+export interface Release {
+  id: string;
+  version: number;
+  status: string;
+  is_live: boolean;
+  trigger?: string | null;
+  restored_from_version?: number | null;
+  image?: string | null;
+  image_available?: 'local' | 'registry' | 'missing' | null;
+  same_image_as_live: boolean;
+  source_ref?: string | null;
+  container_port?: number | null;
+  health_check_path?: string | null;
+  env_keys: string[];
+  env_changes: EnvChanges | null;
+  has_config_snapshot: boolean;
+  deployed_by?: string | null;
+  created_at: string;
+  deployed_at?: string | null;
+  can_rollback: boolean;
+  error?: string | null;
+}
+
+export interface ReleaseRef {
+  deployment_id: string;
+  version: number;
+  image?: string | null;
+  status: string;
+  trigger?: string | null;
+  deployed_at?: string | null;
+}
+
+export interface RollbackChanges {
+  image?: { from?: string | null; to?: string | null };
+  container_port?: { from?: number | null; to?: number | null };
+  health_check_path?: { from?: string | null; to?: string | null };
+  source?: { from?: string | null; to?: string | null };
+  env?: EnvChanges & { restored: boolean };
+}
+
+export interface RollbackPreview {
+  current?: ReleaseRef | null;
+  target: ReleaseRef;
+  changes: RollbackChanges;
+  warnings: string[];
+}
+
+export interface RollbackResult extends RollbackPreview {
+  pipeline_run_id: string;
+  status: string;
+  target_version: number;
+  target_deployment_id: string;
+  image: string;
+  restore_env: boolean;
+  message: string;
+}
+
 export interface ContainerStatus {
   container_id?: string;
   name: string;
@@ -499,6 +562,17 @@ export const api = {
     request<{ lines: string[] }>('GET', `/sites/${siteId}/logs?tail=${tail}`),
   getSiteStatus: (siteId: string) => request<ContainerStatus>('GET', `/sites/${siteId}/status`),
   listDeployments: (siteId: string) => request<Deployment[]>('GET', `/sites/${siteId}/deployments`),
+  listReleases: (siteId: string, limit = 30) =>
+    request<Release[]>('GET', `/sites/${siteId}/releases?limit=${limit}`),
+  previewRollback: (siteId: string, opts: { version?: number; restoreEnv?: boolean } = {}) => {
+    const q = new URLSearchParams({ restore_env: String(opts.restoreEnv ?? true) });
+    if (opts.version != null) q.set('version', String(opts.version));
+    return request<RollbackPreview>('GET', `/sites/${siteId}/rollback/preview?${q}`);
+  },
+  rollbackSite: (siteId: string, opts: { version?: number; restoreEnv?: boolean } = {}) =>
+    request<RollbackResult>('POST', `/sites/${siteId}/rollback`, {
+      version: opts.version, restore_env: opts.restoreEnv ?? true,
+    }),
 
   // Pipelines
   listPipelines: (siteId: string) => request<PipelineRunSummary[]>('GET', `/sites/${siteId}/pipelines`),

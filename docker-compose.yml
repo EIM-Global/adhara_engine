@@ -45,6 +45,7 @@ services:
       - ZITADEL_ISSUER=${ZITADEL_ISSUER:-}
       # Site hostnames: {site}.{workspace}.{tenant}.${PLATFORM_DOMAIN}
       - PLATFORM_DOMAIN=${PLATFORM_DOMAIN:-localhost}
+      - DEPLOY_HEALTH_TIMEOUT=${DEPLOY_HEALTH_TIMEOUT:-60}
       - SITES_HTTPS=${SITES_HTTPS:-false}
       - ENGINE_PUBLIC_IP=${ENGINE_PUBLIC_IP:-}
       - DOCKER_HOST=tcp://docker-socket-proxy:2375
@@ -81,6 +82,7 @@ services:
       - ZITADEL_ISSUER=${ZITADEL_ISSUER:-}
       # Site hostnames: {site}.{workspace}.{tenant}.${PLATFORM_DOMAIN}
       - PLATFORM_DOMAIN=${PLATFORM_DOMAIN:-localhost}
+      - DEPLOY_HEALTH_TIMEOUT=${DEPLOY_HEALTH_TIMEOUT:-60}
       - SITES_HTTPS=${SITES_HTTPS:-false}
       - ENGINE_PUBLIC_IP=${ENGINE_PUBLIC_IP:-}
       - DOCKER_HOST=tcp://docker-socket-proxy:2375

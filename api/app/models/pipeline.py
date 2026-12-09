@@ -88,6 +88,8 @@ class PipelineRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # ── Who triggered it ─────────────────────────────────────
+    # Run options, e.g. a rollback's {"target_deployment_id", "restore_env", "automatic"}
+    options: Mapped[dict | None] = mapped_column(JSONB)
     triggered_by: Mapped[str | None] = mapped_column(
         String(255)
     )  # user_id or "webhook" or "poller"

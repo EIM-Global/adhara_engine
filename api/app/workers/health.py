@@ -1,12 +1,13 @@
 """
 Health monitor — ARQ cron job that checks running sites every 30 seconds.
 
-Escalation ladder (based on consecutive failures):
+Escalation ladder (consecutive failures; each step fires once, and only with
+the site's health_auto_remediate on):
   1-2 failures:  Log warning, record HealthEvent
   3 failures:    Restart container
-  5 failures:    Trigger full rebuild (new pipeline)
-  8 failures:    Rollback to previous deployment
-  10+ failures:  Alert (notification) and stop escalating
+  5 failures:    Roll back to the previous good release (a tracked pipeline run);
+                 if there is none, rebuild git sites from source
+  10 failures:   Alert (notification) and stop escalating
 
 The failure count resets to 0 on any successful health check.
 """
@@ -19,13 +20,13 @@ import httpx
 from app.core.database import SessionLocal
 from app.models.health_event import HealthEvent
 from app.models.site import Site
+from app.services import health_probe
 
 logger = logging.getLogger(__name__)
 
 # Escalation thresholds
 RESTART_THRESHOLD = 3
-REBUILD_THRESHOLD = 5
-ROLLBACK_THRESHOLD = 8
+ROLLBACK_THRESHOLD = 5
 ALERT_THRESHOLD = 10
 
 
@@ -71,34 +72,24 @@ async def check_all_sites(ctx: dict) -> dict:
 async def _check_site(db, site: Site, ctx: dict) -> dict:
     """Check a single site's health endpoint and handle escalation."""
     now = datetime.now(timezone.utc)
-    health_url = f"http://localhost:{site.host_port}{site.health_check_path}"
+    from app.services.container_manager import site_container_name
 
-    status_code = None
-    response_ms = None
-    healthy = False
+    urls = health_probe.candidate_urls(
+        site.health_check_path,
+        container_port=site.container_port,
+        host_port=site.host_port,
+        container_name=site_container_name(db, site),
+    )
+
+    start = now.timestamp()
+    status_code, _url, err = await health_probe.probe(urls, timeout=5.0)
+    response_ms = int((datetime.now(timezone.utc).timestamp() - start) * 1000)
+    if status_code is None:
+        status_code = 0
+        if err:
+            logger.debug(f"Health check for {site.slug} got no response: {err}")
+    healthy = 200 <= status_code < 400
     action_taken = None
-
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            start = now.timestamp()
-            resp = await client.get(health_url)
-            response_ms = int((datetime.now(timezone.utc).timestamp() - start) * 1000)
-            status_code = resp.status_code
-            healthy = 200 <= status_code < 400
-
-    except httpx.TimeoutException:
-        status_code = 0
-        response_ms = 5000
-        healthy = False
-    except httpx.ConnectError:
-        status_code = 0
-        response_ms = 0
-        healthy = False
-    except Exception as e:
-        logger.warning(f"Health check request failed for {site.slug}: {e}")
-        status_code = 0
-        response_ms = 0
-        healthy = False
 
     # Update site health state
     site.last_health_check = now
@@ -120,36 +111,25 @@ async def _check_site(db, site: Site, ctx: dict) -> dict:
         # Determine escalation action — only auto-remediate if enabled
         auto_heal = getattr(site, 'health_auto_remediate', False)
 
-        if failures >= ALERT_THRESHOLD:
-            site.health_status = "down"
-            if auto_heal:
-                action_taken = "alert"
-                await _escalate_alert(db, site)
-            else:
-                logger.warning(f"Site {site.slug} is down ({failures} failures) — auto-remediation disabled")
-        elif failures >= ROLLBACK_THRESHOLD:
-            site.health_status = "down"
-            if auto_heal:
+        site.health_status = "down" if failures >= ROLLBACK_THRESHOLD else "degraded"
+        # Each step fires once (== threshold), not on every later check.
+        step = {RESTART_THRESHOLD: "restart", ROLLBACK_THRESHOLD: "rollback",
+                ALERT_THRESHOLD: "alert"}.get(failures)
+        if step and not auto_heal:
+            logger.warning(f"Site {site.slug} needs {step} ({failures} failures) — auto-remediation disabled")
+        elif step == "alert":
+            action_taken = "alert"
+            await _escalate_alert(db, site)
+        elif step == "rollback":
+            if await _escalate_rollback(db, site, ctx):
                 action_taken = "rollback"
-                await _escalate_rollback(db, site)
             else:
-                logger.warning(f"Site {site.slug} needs rollback ({failures} failures) — auto-remediation disabled")
-        elif failures >= REBUILD_THRESHOLD:
-            site.health_status = "degraded"
-            if auto_heal:
                 action_taken = "rebuild"
                 await _escalate_rebuild(db, site, ctx)
-            else:
-                logger.warning(f"Site {site.slug} needs rebuild ({failures} failures) — auto-remediation disabled")
-        elif failures >= RESTART_THRESHOLD:
-            site.health_status = "degraded"
-            if auto_heal:
-                action_taken = "restart"
-                await _escalate_restart(site)
-            else:
-                logger.warning(f"Site {site.slug} needs restart ({failures} failures) — auto-remediation disabled")
-        else:
-            site.health_status = "degraded"
+        elif step == "restart":
+            action_taken = "restart"
+            await _escalate_restart(site)
+        elif failures < RESTART_THRESHOLD:
             logger.warning(
                 f"Site {site.slug} health check failed "
                 f"({failures}/{RESTART_THRESHOLD} before restart)"
@@ -245,85 +225,41 @@ async def _escalate_rebuild(db, site: Site, ctx: dict):
         logger.error(f"Rebuild escalation failed for {site.slug}: {e}")
 
 
-async def _escalate_rollback(db, site: Site):
-    """Rollback to the previous successful deployment."""
-    from app.models.deployment import Deployment
-
-    logger.warning(f"ESCALATION: Rolling back {site.slug} (failures: {site.health_failure_count})")
+async def _escalate_rollback(db, site: Site, ctx: dict) -> bool:
+    """Roll back to the previous good release through the pipeline, so it is
+    recorded, health-checked and restores that release's config. Returns
+    False when there is nothing to roll back to."""
+    from app.models.pipeline import PipelineRun
+    from app.services import releases
 
     try:
-        # Find the previous live deployment (not the current one)
-        prev_deploy = (
-            db.query(Deployment)
-            .filter(
-                Deployment.site_id == site.id,
-                Deployment.status == "live",
-                Deployment.id != site.current_deployment_id,
-            )
-            .order_by(Deployment.version.desc())
-            .first()
-        )
+        target = releases.pick_target(db, site)
+    except (LookupError, ValueError) as e:
+        logger.warning(f"No rollback for {site.slug}: {e}")
+        return False
 
-        if not prev_deploy or not prev_deploy.image_tag:
-            logger.warning(f"No previous deployment to rollback to for {site.slug}")
-            return
-
-        logger.info(
-            f"Rolling back {site.slug} to v{prev_deploy.version} "
-            f"(image: {prev_deploy.image_tag})"
-        )
-
-        # Stop current container
-        import docker
-        client = docker.from_env()
-        if site.active_container_id:
-            try:
-                container = client.containers.get(site.active_container_id)
-                container.stop(timeout=10)
-                container.remove()
-            except Exception:
-                pass
-
-        # Re-deploy with the previous image
-        # This is a simplified rollback — the full pipeline handles blue-green
-        from app.services.local_deploy import LocalDeployTarget, _container_name
-        from app.services.deploy_target import DeployConfig
-        from app.models.workspace import Workspace
-        from app.models.tenant import Tenant
-
-        workspace = db.query(Workspace).filter(Workspace.id == site.workspace_id).first()
-        tenant = db.query(Tenant).filter(Tenant.id == site.tenant_id).first()
-
-        config = DeployConfig(
-            site_id=str(site.id),
-            site_slug=site.slug,
-            tenant_slug=tenant.slug,
-            workspace_slug=workspace.slug,
-            image_tag=prev_deploy.image_tag,
-            source_type="docker_image",
-            source_url=prev_deploy.image_tag,
-            container_port=site.container_port,
-            host_port=site.host_port,
-            runtime_env=dict(site.runtime_env or {}),
-            health_check_path=site.health_check_path,
-            custom_domains=site.custom_domains or [],
-        )
-
-        target = LocalDeployTarget()
-        result = await target.deploy(config)
-
-        if result.success:
-            site.current_deployment_id = prev_deploy.id
-            site.active_container_id = result.container_id
-            site.health_failure_count = 0
-            site.health_status = "healthy"
-            db.commit()
-            logger.info(f"Rollback succeeded for {site.slug}")
-        else:
-            logger.error(f"Rollback deploy failed for {site.slug}: {result.error}")
-
-    except Exception as e:
-        logger.error(f"Rollback failed for {site.slug}: {e}")
+    logger.warning(
+        f"ESCALATION: rolling back {site.slug} to v{target.version} "
+        f"(failures: {site.health_failure_count})"
+    )
+    run = PipelineRun(
+        site_id=site.id,
+        tenant_id=site.tenant_id,
+        trigger="rollback",
+        git_ref=f"rollback:v{target.version}",
+        image_ref=target.image_tag,
+        status="pending",
+        triggered_by="health_monitor",
+        options={"target_deployment_id": str(target.id), "restore_env": True, "automatic": True},
+    )
+    db.add(run)
+    db.commit()
+    redis = ctx.get("redis")
+    if not redis:
+        logger.error("No Redis connection in worker context for rollback")
+        return False
+    await redis.enqueue_job("run_pipeline", str(run.id))
+    return True
 
 
 async def _escalate_alert(db, site: Site):

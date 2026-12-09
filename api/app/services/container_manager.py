@@ -9,7 +9,7 @@ from app.models.deployment import Deployment
 from app.models.site import Site
 from app.models.workspace import Workspace
 from app.models.tenant import Tenant
-from app.services import registry_auth
+from app.services import registry_auth, releases
 from app.services.deploy_target import DeployConfig
 from app.services.local_deploy import LocalDeployTarget
 from app.services.port_manager import allocate_port
@@ -30,7 +30,9 @@ def _container_name(tenant_slug: str, workspace_slug: str, site_slug: str) -> st
     return f"ae-{tenant_slug}-{workspace_slug}-{site_slug}"
 
 
-async def deploy_site(db: Session, site_id: str, *, reuse_current_image: bool = False) -> Deployment:
+async def deploy_site(
+    db: Session, site_id: str, *, reuse_current_image: bool = False, trigger: str | None = None
+) -> Deployment:
     """Deploy a site: build/pull image, assign port, start container, create deployment record.
 
     reuse_current_image=True redeploys the image of the live deployment instead
@@ -77,6 +79,8 @@ async def deploy_site(db: Session, site_id: str, *, reuse_current_image: bool = 
         container_port=site.container_port,
         host_port=site.host_port,
         status="building",
+        trigger=trigger or (releases.TRIGGER_RESTART if reuse_current_image else releases.TRIGGER_DEPLOY),
+        config_snapshot=releases.snapshot(releases.site_config(site)),
     )
     db.add(deployment)
     site.status = "building"
@@ -124,7 +128,7 @@ async def deploy_site(db: Session, site_id: str, *, reuse_current_image: bool = 
 
     # Update records
     if result.success:
-        deployment.status = "live"
+        releases.mark_live(db, site, deployment)
         deployment.image_tag = result.image_tag
         deployment.deployed_at = datetime.now(timezone.utc)
         deployment.build_logs = result.logs
@@ -135,7 +139,8 @@ async def deploy_site(db: Session, site_id: str, *, reuse_current_image: bool = 
         deployment.status = "failed"
         deployment.build_logs = result.logs
         deployment.deploy_logs = result.error
-        site.status = "error"
+        # A failed new version that was swapped back out leaves the old one serving.
+        site.status = "running" if result.restored_previous else "error"
         logger.error(f"Site {site.slug} deploy failed: {result.error}")
 
     db.commit()
@@ -181,19 +186,19 @@ async def remove_containers_for(db: Session, *, workspace_id=None, tenant_id=Non
             logger.warning("Could not remove the container of site %s: %s", site.id, e)
 
 
-async def restart_site(db: Session, site_id: str) -> None:
-    """Restart a site by redeploying (picks up latest env vars).
+async def restart_site(db: Session, site_id: str) -> Deployment:
+    """Restart a site from its current image with its current config (env vars,
+    port, health path) — recorded as a new release.
 
-    deploy_site() internally calls _cleanup_existing() which stops and
-    removes the old container before creating a new one, so we don't
-    need to stop separately (doing so leaves a stopped container whose
-    port binding can race with the new container).
+    The new container must pass its health check; if it doesn't, the running
+    one is kept (see LocalDeployTarget.deploy). Returns the new release; its
+    status is "failed" when the restart didn't take.
     """
     site = db.query(Site).filter(Site.id == site_id).first()
     if not site:
         raise ValueError("Site not found")
 
-    await deploy_site(db, site_id, reuse_current_image=True)
+    return await deploy_site(db, site_id, reuse_current_image=True)
 
 
 def site_container_name(db: Session, site: Site) -> str:

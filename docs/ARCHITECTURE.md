@@ -607,9 +607,12 @@ ARQ cron job runs every 30 seconds. For each running site:
 | Level | Threshold | Action |
 |-------|-----------|--------|
 | 1 | 3 consecutive failures | Restart container |
-| 2 | 5 consecutive failures | Rebuild from last committed SHA |
-| 3 | 8 consecutive failures | Rollback to previous deployment |
-| 4 | 10+ consecutive failures | Alert owner via notifications |
+| 2 | 5 consecutive failures | Roll back to the previous release (rebuild if there is none) |
+| 3 | 10 consecutive failures | Alert owner via notifications |
+
+Each step fires once per failure streak. Deploys themselves are health-gated: a new
+release that doesn't answer within `DEPLOY_HEALTH_TIMEOUT` is replaced by the previous
+container again.
 
 Each action is logged as a `HealthEvent` record.
 
@@ -768,7 +771,9 @@ GET/PATCH/DELETE /api/v1/sites/{id}
 
 ```
 POST       /api/v1/sites/{id}/deploy           — trigger pipeline
-POST       /api/v1/sites/{id}/rollback/{ver}    — rollback to version
+GET        /api/v1/sites/{id}/releases          — release history
+GET        /api/v1/sites/{id}/rollback/preview  — what a rollback would change
+POST       /api/v1/sites/{id}/rollback          — roll back ({version}, restore_env)
 GET        /api/v1/sites/{id}/pipelines         — list pipeline runs
 GET        /api/v1/pipelines/{id}               — pipeline + stages
 POST       /api/v1/pipelines/{id}/cancel        — cancel running

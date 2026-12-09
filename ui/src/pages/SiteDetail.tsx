@@ -5,7 +5,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type {
   Site,
-  Deployment,
   DomainResponse,
   DNSRecord,
   PipelineRunSummary,
@@ -49,10 +48,12 @@ import {
   Container,
   Package,
   AlertCircle,
+  RotateCcw,
 } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { useRegistryHost } from '../hooks/useRegistryHost';
 import { siteUrlFor, useEngineInfo } from '../hooks/useEngineInfo';
+import { ReleasesPanel, RollbackDialog } from '../components/ReleasesPanel';
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -165,11 +166,14 @@ export default function SiteDetail() {
   });
   const restartMut = useMutation({
     mutationFn: () => api.restartSite(siteId!),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['site', siteId] });
       qc.invalidateQueries({ queryKey: ['site-status', siteId] });
+      qc.invalidateQueries({ queryKey: ['releases', siteId] });
     },
+    onError: (err) => alert(err.message),
   });
+  const [rollbackOpen, setRollbackOpen] = useState(false);
 
   const tabs: { id: TabId; label: string }[] = [
     { id: 'overview', label: 'Overview' },
@@ -181,7 +185,7 @@ export default function SiteDetail() {
     { id: 'services', label: 'Linked Services' },
     { id: 'notifications', label: 'Notifications' },
     { id: 'previews', label: 'Previews' },
-    { id: 'deployments', label: 'Deployments' },
+    { id: 'deployments', label: 'Releases' },
     { id: 'logs', label: 'Logs' },
     { id: 'members', label: 'Members' },
   ];
@@ -204,6 +208,15 @@ export default function SiteDetail() {
           </div>
         </div>
         <div className="flex gap-2">
+          {site?.current_deployment_id && (
+            <button
+              onClick={() => setRollbackOpen(true)}
+              title="Put back the previous good release"
+              className="flex items-center gap-1.5 border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400 px-3 py-2 rounded-lg text-sm hover:bg-amber-50 dark:hover:bg-amber-900/20 active:bg-amber-100"
+            >
+              <RotateCcw className="w-4 h-4" /> Roll back
+            </button>
+          )}
           {liveStatus !== 'running' ? (
             /* ── Stopped: Start + Deploy ── */
             <>
@@ -246,6 +259,8 @@ export default function SiteDetail() {
 
       {siteUrl && liveStatus === 'running' && <SiteUrlBar url={siteUrl} />}
 
+      {rollbackOpen && <RollbackDialog siteId={siteId!} onClose={() => setRollbackOpen(false)} />}
+
       {/* Tabs */}
       <div className="tab-bar overflow-x-auto">
         {tabs.map((t) => (
@@ -268,7 +283,7 @@ export default function SiteDetail() {
       {activeTab === 'services' && <LinkedServicesTab siteId={siteId!} />}
       {activeTab === 'notifications' && <NotificationsTab siteId={siteId!} />}
       {activeTab === 'previews' && <PreviewsTab siteId={siteId!} />}
-      {activeTab === 'deployments' && <DeploymentsTab siteId={siteId!} />}
+      {activeTab === 'deployments' && <ReleasesPanel siteId={siteId!} />}
       {activeTab === 'logs' && <LogsTab siteId={siteId!} site={site} />}
       {activeTab === 'members' && <MembersTab siteId={siteId!} />}
     </div>
@@ -2479,55 +2494,6 @@ function PreviewsTab({ siteId }: { siteId: string }) {
               </td>
             </tr>
           ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-// ── Deployments Tab ──────────────────────────────────────────
-
-function DeploymentsTab({ siteId }: { siteId: string }) {
-  const { data: deployments } = useQuery({
-    queryKey: ['deployments', siteId],
-    queryFn: () => api.listDeployments(siteId),
-  });
-
-  return (
-    <div className="card overflow-hidden">
-      <table className="w-full text-sm">
-        <thead className="thead">
-          <tr>
-            <th className="px-4 py-3 font-medium">Version</th>
-            <th className="px-4 py-3 font-medium">Status</th>
-            <th className="px-4 py-3 font-medium">Image</th>
-            <th className="px-4 py-3 font-medium">Port</th>
-            <th className="px-4 py-3 font-medium">Deployed</th>
-          </tr>
-        </thead>
-        <tbody className="tbody">
-          {deployments?.map((d: Deployment) => (
-            <tr key={d.id}>
-              <td className="px-4 py-3 font-mono">v{d.version}</td>
-              <td className="px-4 py-3">
-                <StatusBadge status={d.status} />
-              </td>
-              <td className="px-4 py-3 font-mono text-xs text-muted">
-                {d.image_tag ?? '\u2014'}
-              </td>
-              <td className="px-4 py-3 font-mono">{d.host_port ?? '\u2014'}</td>
-              <td className="px-4 py-3 text-muted text-xs">
-                {d.deployed_at ? new Date(d.deployed_at).toLocaleString() : '\u2014'}
-              </td>
-            </tr>
-          ))}
-          {(!deployments || deployments.length === 0) && (
-            <tr>
-              <td colSpan={5} className="px-4 py-6 text-center text-faint">
-                No deployments yet
-              </td>
-            </tr>
-          )}
         </tbody>
       </table>
     </div>

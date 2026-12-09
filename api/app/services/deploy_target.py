@@ -25,6 +25,8 @@ class DeployConfig:
     custom_domains: list[str] | None = None
     # docker-py auth_config for pulling a private image (never logged)
     registry_auth: dict | None = None
+    # Seconds to wait for the new container to pass its health check (None = settings default).
+    health_timeout: int | None = None
 
 
 @dataclass
@@ -37,6 +39,8 @@ class DeployResult:
     container_port: int | None = None
     error: str | None = None
     logs: str | None = None
+    # The new version failed and the previous container was put back (still serving).
+    restored_previous: bool = False
 
 
 class DeployTarget(ABC):

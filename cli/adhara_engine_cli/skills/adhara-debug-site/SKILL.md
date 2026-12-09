@@ -40,7 +40,8 @@ and tell the user before restarting, rolling back or redeploying production.
 |---|---|---|
 | Unhealthy, logs look fine | wrong port or health path | listen on `$PORT`; set `container_port` / `health_check_path` |
 | Crash on start: missing variable | env not set | `set_env` then it restarts |
-| Started failing after a deploy | regression | `rollback_site`, then fix the source |
+| Started failing after a deploy or env change | regression | `list_releases` shows what changed; `rollback_site`, then fix |
+| Deploy failed "health check", site still up | new version didn't start; old one restored | read the error / `get_logs`; fix port, health path or crash |
 | Works after restart, fails later | memory/resource leak | check logs; report |
 | Build fails on dependencies | missing/incompatible package | fix requirements/package.json |
 
@@ -49,6 +50,6 @@ and tell the user before restarting, rolling back or redeploying production.
 - Uploaded-source sites: `read_source` → edit → `push_source`/`deploy_app` (full file
   set). Git sites: the fix belongs in the repo, then `deploy_site`.
 - Config-only: `set_env` (restarts) or `restart_site`.
-- Urgent outage: `rollback_site` first, investigate after.
+- Urgent outage: `rollback_site` first (preview with `preview_only=True` if unsure), investigate after.
 - Verify: pipeline `succeeded`, `get_site` shows running/healthy, and a request via
   `exec_in_site` succeeds. Summarise cause, fix and how to undo it.

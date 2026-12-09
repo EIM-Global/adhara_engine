@@ -12,12 +12,26 @@ import docker
 from docker.errors import ContainerError, ImageNotFound, NotFound
 
 from app.core import hostnames
-from app.services import registry_auth
+from app.core.config import settings
+from app.services import health_probe, registry_auth
 from app.services.deploy_target import DeployConfig, DeployResult, DeployTarget
 
 logger = logging.getLogger(__name__)
 
 NETWORK_NAME = "adhara-engine-net"
+
+
+class _Unhealthy(Exception):
+    def __init__(self, reason: str, container_logs: str = ""):
+        super().__init__(reason)
+        self.container_logs = container_logs
+
+
+def _tail_logs(container, lines: int = 40) -> str:
+    try:
+        return container.logs(tail=lines).decode(errors="replace").strip()
+    except Exception:
+        return ""
 
 
 def _container_name(config: DeployConfig) -> str:
@@ -86,24 +100,34 @@ class LocalDeployTarget(DeployTarget):
         return self._client
 
     async def deploy(self, config: DeployConfig) -> DeployResult:
-        """Build or pull image, then create and start a container."""
+        """Start a new version safely.
+
+        1. Get the image first — a failed build/pull leaves the running site alone.
+        2. Stop the current container and set it aside (renamed, not removed).
+        3. Start the new one and wait for it to pass its health check.
+        4. Healthy: remove the old container. Not healthy: remove the new one and
+           start the old one again, so a bad release never takes the site down.
+        """
         container_name = _container_name(config)
-        build_logs = []
+        build_logs: list[str] = []
+        timeout = config.health_timeout if config.health_timeout is not None else settings.deploy_health_timeout
 
         try:
-            # Stop and remove existing container if any
-            await self._cleanup_existing(container_name)
-
-            # Get or build the image
             image_tag = await self._resolve_image(config, build_logs)
+        except Exception as e:
+            logger.error(f"Deploy failed for {container_name}: {e}")
+            return DeployResult(success=False, error=str(e), logs="\n".join(build_logs))
 
-            # Build runtime env
+        try:
+            previous = await asyncio.to_thread(self._set_aside_existing, container_name, build_logs.append)
+        except Exception as e:
+            logger.error(f"Deploy failed for {container_name}: could not stop the current container: {e}")
+            return DeployResult(success=False, error=f"Could not stop the current container: {e}",
+                                logs="\n".join(build_logs))
+        new = None
+        try:
             env = _build_runtime_env(config)
-
-            # Ensure network exists
             self._ensure_network()
-
-            # Build labels: Adhara metadata + Traefik routing
             labels = {
                 "adhara.engine": "true",
                 "adhara.site_id": config.site_id,
@@ -115,9 +139,9 @@ class LocalDeployTarget(DeployTarget):
             }
             labels.update(_traefik_labels(config))
 
-            # Create and start container
             # Both host port mapping (direct access) and Traefik labels (hostname routing)
-            container = self.client.containers.run(
+            new = await asyncio.to_thread(
+                self.client.containers.run,
                 image=image_tag,
                 name=container_name,
                 detach=True,
@@ -127,25 +151,82 @@ class LocalDeployTarget(DeployTarget):
                 labels=labels,
                 restart_policy={"Name": "unless-stopped"},
             )
-
-            logger.info(f"Container {container_name} started: {container.short_id}")
-
-            return DeployResult(
-                success=True,
-                container_id=container.id,
-                image_tag=image_tag,
-                host_port=config.host_port,
-                container_port=config.container_port,
-                logs="\n".join(build_logs),
+            build_logs.append(f"Container {container_name} started ({new.short_id}); waiting for it to be healthy")
+            healthy, reason = await health_probe.wait_until_healthy(
+                new, container_port=config.container_port, host_port=config.host_port,
+                path=config.health_check_path, timeout=timeout, log=build_logs.append,
             )
-
+            if not healthy:
+                raise _Unhealthy(reason, _tail_logs(new))
         except Exception as e:
-            logger.error(f"Deploy failed for {container_name}: {e}")
-            return DeployResult(
-                success=False,
-                error=str(e),
-                logs="\n".join(build_logs),
-            )
+            unhealthy = isinstance(e, _Unhealthy)
+            error = f"New version failed its health check: {e}" if unhealthy else str(e)
+            if unhealthy and e.container_logs:
+                build_logs.append("── Last log lines of the failed container ──")
+                build_logs.append(e.container_logs)
+            logger.error(f"Deploy failed for {container_name}: {error}")
+            await asyncio.to_thread(self._discard, new)
+            restored = False
+            if previous is not None:
+                restored = await asyncio.to_thread(self._restore, previous, container_name, build_logs.append)
+                if restored:
+                    error += " — the previous version was restored and is still serving."
+            return DeployResult(success=False, error=error, logs="\n".join(build_logs),
+                                restored_previous=restored)
+
+        if previous is not None:
+            await asyncio.to_thread(self._discard, previous)
+        logger.info(f"Container {container_name} started: {new.short_id}")
+        return DeployResult(
+            success=True,
+            container_id=new.id,
+            image_tag=image_tag,
+            host_port=config.host_port,
+            container_port=config.container_port,
+            logs="\n".join(build_logs),
+        )
+
+    # ── switch-over helpers (blocking; run in a thread) ─────────────────
+
+    def _set_aside_existing(self, container_name: str, log) -> object | None:
+        """Stop the running container and rename it out of the way. Returns it (or None)."""
+        aside = f"{container_name}-previous"
+        try:  # a leftover from an interrupted deploy
+            self.client.containers.get(aside).remove(force=True)
+        except NotFound:
+            pass
+        try:
+            old = self.client.containers.get(container_name)
+        except NotFound:
+            return None
+        if old.status != "running":
+            old.remove(force=True)  # nothing serving; nothing worth restoring
+            return None
+        old.stop(timeout=10)
+        old.rename(aside)
+        log(f"Previous container stopped and kept as {aside} until the new one is healthy")
+        return old
+
+    def _discard(self, container) -> None:
+        if container is None:
+            return
+        try:
+            container.remove(force=True)
+        except NotFound:
+            pass
+        except Exception as e:  # never let cleanup hide the real result
+            logger.warning(f"Could not remove container {getattr(container, 'name', '?')}: {e}")
+
+    def _restore(self, previous, container_name: str, log) -> bool:
+        try:
+            previous.rename(container_name)
+            previous.start()
+            log(f"Previous version restored ({container_name})")
+            return True
+        except Exception as e:
+            logger.error(f"Could not restore previous container {container_name}: {e}")
+            log(f"Could not restore the previous container: {e}")
+            return False
 
     async def _resolve_image(self, config: DeployConfig, build_logs: list[str]) -> str:
         """Get the Docker image — build it or pull it depending on source_type."""

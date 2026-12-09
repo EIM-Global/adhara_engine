@@ -42,7 +42,8 @@ MCP tools that take `workspace` use it when you leave it out.
 | Run a registry image (another tool instance) | `deploy_app` with `image` | `app up T/W SLUG -i IMAGE -p PORT` |
 | Private registry login | `list_registry_logins` / `set_registry_login` | `registry logins -w T/W` / `registry login HOST -u USER --password-stdin -w T/W` |
 | Restart current image (no rebuild) | `restart_site` | `site restart T/W/S` |
-| Undo a bad release | `rollback_site` | `site rollback T/W/S [--version N]` |
+| Release history | `list_releases` | `site releases T/W/S` |
+| Undo a bad release | `rollback_site` (`preview_only=True` first) | `site rollback T/W/S [--version N] [--keep-env]` |
 | Set env vars | `set_env` (restarts) | `env set T/W/S KEY VALUE` then `site restart` |
 | Status, deployments, pipelines | `get_site` | `site info`, `deploy list`, `pipeline list` |
 | Logs | `get_logs` | `site logs T/W/S -n 200` |

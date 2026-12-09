@@ -238,9 +238,20 @@ class EngineClient:
                              json=body, timeout=120.0)
 
     def rollback_site(self, site_id: str, version: int | None = None,
-                      deployment_id: str | None = None) -> dict:
+                      deployment_id: str | None = None, restore_env: bool = True) -> dict:
         body = {k: v for k, v in {"version": version, "deployment_id": deployment_id}.items() if v}
+        body["restore_env"] = restore_env
         return self._request("POST", f"/api/v1/sites/{site_id}/rollback", json=body)
+
+    def rollback_preview(self, site_id: str, version: int | None = None,
+                         restore_env: bool = True) -> dict:
+        params: dict = {"restore_env": str(restore_env).lower()}
+        if version is not None:
+            params["version"] = version
+        return self._request("GET", f"/api/v1/sites/{site_id}/rollback/preview", params=params)
+
+    def list_releases(self, site_id: str, limit: int = 30) -> list:
+        return self._request("GET", f"/api/v1/sites/{site_id}/releases", params={"limit": limit})
 
     def exec_in_site(self, site_id: str, command: list[str] | str, *, timeout: int = 30,
                      workdir: str | None = None, user: str | None = None) -> dict:

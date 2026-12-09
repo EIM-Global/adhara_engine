@@ -666,7 +666,8 @@ The same workflows from a shell:
 ```bash
 adhara-engine app up acme/tools hello ./hello -r python      # create-or-update + deploy
 adhara-engine site push acme/tools/hello ./hello             # ship a new version
-adhara-engine site rollback acme/tools/hello                 # back to the previous image
+adhara-engine site releases acme/tools/hello                 # version history
+adhara-engine site rollback acme/tools/hello                 # back to the previous release
 adhara-engine site exec acme/tools/hello -- env              # inspect the live container
 adhara-engine run acme/tools -d ./job -r python -- python main.py   # one-off program
 adhara-engine app up acme/tools tool-2 -i ghcr.io/acme/tool:1.4 -p 3000   # run a registry image
@@ -676,6 +677,14 @@ echo "$TOKEN" | adhara-engine registry login ghcr.io -u acme-bot --password-stdi
 Images from private registries (Docker Hub, GHCR, ECR, Artifact Registry, self-hosted)
 are pulled with logins stored per workspace or tenant (encrypted, never returned), and
 every deployment records the image digest so rollbacks are exact.
+
+**Releases and rollback.** Every build, config change and rollback is a numbered release
+that records its image and the config it ran with. New releases are health-checked
+before they take over; one that doesn't come up is swapped back out automatically and
+the previous release keeps serving. The site page's **Releases** tab (or `site releases`
+/ `list_releases`) shows the history, and **Roll back** puts any earlier release back —
+image, port, health path and, optionally, its env vars — without rebuilding, after
+showing exactly what will change.
 
 API details (source uploads, `/apps/{slug}`, rollback, exec, jobs, `/resolve`, token
 scopes) are in [AGENT_GUIDE.md](AGENT_GUIDE.md#ai-native-workflows).
