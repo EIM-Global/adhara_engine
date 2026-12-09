@@ -31,15 +31,15 @@ def get_client() -> EngineClient:
 
 @app.callback()
 def main(
-    api_url: str = typer.Option("http://localhost:8000", "--api-url", "-u", envvar="ADHARA_ENGINE_URL",
-                                help="Engine API base URL"),
-    token: str = typer.Option("", "--token", "-t", envvar="ADHARA_ENGINE_TOKEN",
-                              help="API token for authentication"),
+    api_url: Optional[str] = typer.Option(None, "--api-url", "-u", envvar="ADHARA_ENGINE_URL",
+                                          help="Engine API base URL (default: saved config, then localhost:8000)"),
+    token: Optional[str] = typer.Option(None, "--token", "-t", envvar="ADHARA_ENGINE_TOKEN",
+                                        help="API token (default: saved by `adhara-engine login`)"),
     json_output: bool = typer.Option(False, "--json", "-j", help="Output as JSON"),
 ):
     """Adhara Engine CLI."""
     global _client
-    _client = EngineClient(api_url, token=token or None)
+    _client = EngineClient(api_url or None, token=token or None)
     set_json_mode(json_output)
 
 
@@ -300,21 +300,17 @@ def site_delete(
 @site_app.command("deploy")
 def site_deploy(
     path: str = typer.Argument(..., help="tenant/workspace/site slug path"),
+    wait: bool = typer.Option(True, "--wait/--no-wait", help="Wait for the pipeline to finish"),
+    timeout: int = typer.Option(900, "--timeout", help="Seconds to wait"),
 ):
-    """Deploy a site."""
+    """Build and deploy a site from its configured source."""
     def _run():
         site = resolve_site(get_client(), path)
-        with console.status(f"Deploying {path}...", spinner="dots"):
-            result = get_client().deploy_site(site["id"])
-        print_detail(result, f"Deployment — {path}")
-        # Show site URL after successful deploy
-        if result.get("status") == "live":
-            parts = path.split("/")
-            if len(parts) == 3:
-                tenant_slug, ws_slug, site_slug = parts
-                url = f"http://{site_slug}.{ws_slug}.{tenant_slug}.localhost"
-                console.print(f"  [bold green]Site URL:[/bold green] {url}")
-                console.print()
+        result = get_client().deploy_site(site["id"])
+        if not wait:
+            print_detail(result, f"Deployment — {path}")
+            return
+        _wait_pipeline(result["pipeline_run_id"], path, timeout)
     _handle(_run)
 
 
@@ -859,6 +855,15 @@ def registry_push_info():
     console.print(f"         --source docker_image \\")
     console.print(f"         --image {registry_host}/my-app:latest[/green]\n")
     console.print("[dim]For remote access, use SSH tunnel: ssh -L 5000:localhost:5000 user@server[/dim]\n")
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  Agent-oriented commands (push, run, rollback, exec, app, job, token, mcp, claude)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+from adhara_engine_cli.commands_ai import register as _register_ai  # noqa: E402
+
+_wait_pipeline = _register_ai(app, site_app, pipeline_app, get_client, _handle)
 
 
 if __name__ == "__main__":

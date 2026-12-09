@@ -157,6 +157,7 @@ services:
       - NETWORKS=1
       - VOLUMES=1
       - BUILD=1
+      - EXEC=1   # POST /sites/{id}/exec (needs the site:exec permission)
       - POST=1
       - LOG_LEVEL=warning
     volumes:

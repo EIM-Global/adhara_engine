@@ -1,0 +1,382 @@
+"""MCP server exposing Adhara Engine to AI assistants (Claude Code, Claude Desktop, ...).
+
+Run with `adhara-engine mcp` (stdio) or `adhara-engine mcp --http` (streamable
+HTTP on 127.0.0.1:8765/mcp). It talks to the engine's REST API with the same
+URL/token as the CLI, so the token's scopes bound what the AI can do.
+
+Site references are "tenant/workspace/site" or a site UUID; workspace
+references are "tenant/workspace" or a workspace UUID.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import logging
+from typing import Literal
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+
+from adhara_engine_cli import agent_ops
+from adhara_engine_cli.client import JOB_TERMINAL, EngineAPIError, EngineClient
+
+Runtime = Literal["python", "node", "static", "shell"]
+
+INSTRUCTIONS = """\
+Adhara Engine hosts containerised apps ("sites") grouped as tenant/workspace/site,
+and runs one-off programs ("jobs").
+
+Typical flows:
+- Ship or change an app: deploy_app (files + runtime) creates-or-updates the site
+  and waits for the build. To edit a running app, read_source, change the files,
+  and deploy_app/push_source the full new file set.
+- Rebuild from git: deploy_site. Undo a bad release: rollback_site.
+- Debug: get_site (status, current deployment), get_logs, get_pipeline, exec_in_site.
+- Run a small program once: run_program (files or an image), returns output + exit code.
+
+A generated Dockerfile is used when the files contain none: runtime python
+installs requirements.txt; node runs npm install; static serves files with
+nginx; shell runs on alpine. Programs must listen on $PORT (container_port,
+default 8080). Never put secrets in files; use set_env.
+"""
+
+
+def _compact_site(site: dict) -> dict:
+    keys = ("id", "name", "slug", "status", "source_type", "source_url", "container_port",
+            "host_port", "health_check_path", "deploy_target", "current_deployment_id", "health_status",
+            "build_driver", "updated_at")
+    return {k: site[k] for k in keys if k in site}
+
+
+def build_server(base_url: str | None = None, token: str | None = None,
+                 read_only: bool = False) -> MCPServer:
+    # httpx logs every request at INFO; keep the MCP client's stderr readable.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    client = EngineClient(base_url, token)
+    mcp = MCPServer(
+        name="adhara-engine",
+        title="Adhara Engine",
+        description="Deploy, change, debug and run programs on an Adhara Engine instance.",
+        instructions=INSTRUCTIONS,
+        version="0.2.0",
+        log_level="WARNING",
+    )
+
+    def tool(*, read: bool = False, destructive: bool = False, idempotent: bool = False,
+             title: str | None = None):
+        """Register a tool unless it mutates and the server is read-only.
+
+        Wraps the sync HTTP client in a thread and turns API errors into tool errors.
+        """
+        def decorator(fn):
+            if read_only and not read:
+                return fn
+
+            @functools.wraps(fn)
+            async def wrapper(*args, **kwargs):
+                try:
+                    return await asyncio.to_thread(fn, *args, **kwargs)
+                except EngineAPIError as e:
+                    raise ToolError(f"Engine API {e.status_code}: {e.detail}") from e
+                except ValueError as e:
+                    raise ToolError(str(e)) from e
+
+            ann = ToolAnnotations(title=title, read_only_hint=read,
+                                  destructive_hint=destructive if not read else False,
+                                  idempotent_hint=idempotent or read, open_world_hint=False)
+            mcp.tool(annotations=ann)(wrapper)
+            return fn
+        return decorator
+
+    def wait_summary(run_id: str, timeout: int, path: str | None = None) -> dict:
+        run = client.wait_pipeline(run_id, timeout=timeout)
+        out = agent_ops.summarize_pipeline(run)
+        if out["status"] not in ("succeeded", "failed", "cancelled"):
+            out["note"] = f"Still {out['status']} after {timeout}s; call get_pipeline later."
+        if path and (url := agent_ops.site_url(path)):
+            out["url"] = url
+        return out
+
+    def path_of(ref: str, site: dict) -> str:
+        return ref if ref.count("/") == 2 else agent_ops.site_path(client, site)
+
+    # ── Discovery ───────────────────────────────────────────────────────
+
+    def _workspace_entry(ws: dict, prefix: str | None = None) -> dict:
+        prefix = prefix or str(ws["id"])
+        return {
+            "workspace": prefix, "workspace_id": ws["id"],
+            "sites": [{"ref": f"{prefix}/{s['slug']}" if "/" in prefix else s["id"], "id": s["id"],
+                       "status": s.get("status"), "host_port": s.get("host_port")}
+                      for s in client.list_sites(ws["id"])],
+        }
+
+    @tool(read=True, title="Engine overview")
+    def engine_overview() -> dict:
+        """Engine health plus the workspaces and sites this token can reach. Start here."""
+        out: dict = {"engine": client.health(), "base_url": client.base_url}
+        try:
+            out["workspaces"] = [
+                _workspace_entry(w, f"{t['slug']}/{w['slug']}")
+                for t in client.list_tenants() for w in client.list_workspaces(t["id"])
+            ]
+            return out
+        except EngineAPIError as e:
+            if e.status_code != 403:
+                raise
+        # Scoped token: list what its own scopes grant.
+        out["scoped_token"] = True
+        mine = next((t for t in client.list_tokens()
+                     if client.token and client.token.startswith(t["token_prefix"])), None)
+        workspaces, sites = [], []
+        for sc in (mine or {}).get("scopes") or []:
+            if not isinstance(sc, dict):
+                continue
+            try:
+                if sc.get("resource_type") == "workspace":
+                    workspaces.append(_workspace_entry(client.get_workspace(sc["resource_id"])))
+                elif sc.get("resource_type") == "site":
+                    sites.append(_compact_site(client.get_site(sc["resource_id"])))
+            except EngineAPIError:
+                continue
+            if sc.get("permissions"):
+                out.setdefault("permissions", sorted(set(out.get("permissions", [])) | set(sc["permissions"])))
+        out["workspaces"], out["sites"] = workspaces, sites
+        return out
+
+    @tool(read=True, title="List sites")
+    def list_sites(workspace: str) -> list[dict]:
+        """List sites in a workspace ("tenant/workspace" or UUID)."""
+        ws = agent_ops.workspace_ref(client, workspace)
+        return [_compact_site(s) for s in client.list_sites(ws["id"])]
+
+    @tool(read=True, title="Get site")
+    def get_site(site: str) -> dict:
+        """Site config, container status, recent deployments and pipeline runs."""
+        s = agent_ops.site_ref(client, site)
+        out = {"site": _compact_site(s)}
+        try:
+            out["container"] = client.site_status(s["id"])
+        except EngineAPIError as e:
+            out["container"] = {"error": e.detail}
+        out["deployments"] = [
+            {k: d.get(k) for k in ("id", "version", "status", "image_tag", "source_ref",
+                                   "created_at", "deployed_at")}
+            for d in client.list_deployments(s["id"])[:5]
+        ]
+        out["pipelines"] = client.list_pipelines(s["id"])[:5]
+        if url := agent_ops.site_url(path_of(site, s)):
+            out["url"] = url
+        return out
+
+    @tool(read=True, title="Site logs")
+    def get_logs(site: str, tail: int = 200) -> str:
+        """Last N lines of the site's container logs."""
+        s = agent_ops.site_ref(client, site)
+        res = client.site_logs(s["id"], tail=min(max(tail, 1), 2000))
+        lines = res.get("lines") or res.get("logs") or []
+        return "\n".join(lines) if isinstance(lines, list) else str(lines)
+
+    @tool(read=True, title="Get pipeline")
+    def get_pipeline(pipeline_run_id: str, wait_seconds: int = 0) -> dict:
+        """Status of a build/deploy pipeline, with logs of failed stages.
+        wait_seconds>0 waits (up to 600) for it to finish first."""
+        if wait_seconds > 0:
+            return wait_summary(pipeline_run_id, min(wait_seconds, 600))
+        return agent_ops.summarize_pipeline(client.get_pipeline(pipeline_run_id))
+
+    @tool(read=True, title="Read source")
+    def read_source(site: str, path: str | None = None, upload_id: str | None = None) -> dict:
+        """Files of the site's uploaded source (latest upload unless upload_id).
+        Give path to read one file. Binary files come back base64-encoded."""
+        s = agent_ops.site_ref(client, site)
+        return client.read_source(s["id"], upload_id=upload_id, path=path)
+
+    @tool(read=True, title="Get environment variables")
+    def get_env(site: str, reveal: bool = False) -> dict:
+        """Environment variable names of a site. Values are masked unless reveal is true;
+        only reveal when you need the actual value (it may be a secret)."""
+        s = agent_ops.site_ref(client, site)
+        res = client.list_env(s["id"])
+        if reveal:
+            return res
+        mask = lambda env: {k: f"<set, {len(str(v))} chars>" for k, v in (env or {}).items()}  # noqa: E731
+        return {"runtime_env": mask(res.get("runtime_env")), "build_env": mask(res.get("build_env"))}
+
+    @tool(read=True, title="Get job")
+    def get_job(job_id: str, wait_seconds: int = 0) -> dict:
+        """Status, exit code and output of a program run; wait_seconds<=120 long-polls."""
+        return client.get_job(job_id, wait=min(max(wait_seconds, 0), 120))
+
+    @tool(read=True, title="List jobs")
+    def list_jobs(workspace: str, limit: int = 20) -> list[dict]:
+        """Recent program runs in a workspace."""
+        ws = agent_ops.workspace_ref(client, workspace)
+        return client.list_jobs(ws["id"], limit=limit)
+
+    # ── Changing things ─────────────────────────────────────────────────
+
+    @tool(idempotent=True, title="Deploy app from files")
+    def deploy_app(
+        workspace: str,
+        slug: str,
+        files: list[dict],
+        runtime: Runtime | None = None,
+        start_command: str | None = None,
+        container_port: int = 8080,
+        health_check_path: str = "/",
+        env: dict[str, str] | None = None,
+        wait: bool = True,
+        timeout_seconds: int = 600,
+    ) -> dict:
+        """Create or update the app WORKSPACE/SLUG from files and deploy it.
+
+        files: [{"path": "app.py", "content": "..."}] (add "encoding": "base64" for binary,
+        "executable": true for scripts). Send the complete file set: it replaces the previous
+        source. Include a Dockerfile, or set runtime (python|node|static|shell) and optionally
+        start_command. The program must listen on $PORT (= container_port).
+        Returns the pipeline result (and URL) when wait is true.
+        """
+        ws = agent_ops.workspace_ref(client, workspace)
+        res = client.upsert_app(ws["id"], slug, files, runtime=runtime, start_command=start_command,
+                                container_port=container_port, health_check_path=health_check_path,
+                                env=env)
+        out = {k: res.get(k) for k in ("site_id", "slug", "created", "dockerfile_generated",
+                                       "pipeline_run_id", "hostname", "host_port")}
+        out["upload_id"] = res["upload"]["id"]
+        if wait and res.get("pipeline_run_id"):
+            tenant = res["hostname"].split(".")[2]
+            out["pipeline"] = wait_summary(res["pipeline_run_id"], min(timeout_seconds, 1800),
+                                           f"{tenant}/{ws['slug']}/{slug}")
+            out["host_port"] = client.get_site(res["site_id"]).get("host_port")
+        return out
+
+    @tool(title="Push source to existing site")
+    def push_source(site: str, files: list[dict], runtime: Runtime | None = None,
+                    start_command: str | None = None, deploy: bool = True,
+                    wait: bool = True, timeout_seconds: int = 600) -> dict:
+        """Replace an existing site's source with files and (by default) rebuild + deploy.
+        Same file format as deploy_app. Switches git-based sites to uploaded source."""
+        s = agent_ops.site_ref(client, site)
+        res = client.push_source_files(s["id"], files, runtime=runtime,
+                                       start_command=start_command, deploy=deploy)
+        if wait and res.get("pipeline_run_id"):
+            res["pipeline"] = wait_summary(str(res["pipeline_run_id"]), min(timeout_seconds, 1800),
+                                           path_of(site, s))
+        return res
+
+    @tool(title="Create site")
+    def create_site(workspace: str, name: str,
+                    source_type: Literal["git_repo", "docker_image", "upload"],
+                    source_url: str | None = None, container_port: int = 3000,
+                    health_check_path: str = "/") -> dict:
+        """Create a site from a git repo URL or docker image (use deploy_app for files)."""
+        ws = agent_ops.workspace_ref(client, workspace)
+        return _compact_site(client.create_site(ws["id"], name, source_type, source_url,
+                                                container_port=container_port,
+                                                health_check_path=health_check_path))
+
+    @tool(title="Rebuild and deploy")
+    def deploy_site(site: str, wait: bool = True, timeout_seconds: int = 900) -> dict:
+        """Rebuild the site from its configured source (git/upload/image) and deploy."""
+        s = agent_ops.site_ref(client, site)
+        res = client.deploy_site(s["id"])
+        if wait:
+            return wait_summary(res["pipeline_run_id"], min(timeout_seconds, 1800), path_of(site, s))
+        return res
+
+    @tool(destructive=True, title="Roll back")
+    def rollback_site(site: str, version: int | None = None, wait: bool = True) -> dict:
+        """Redeploy a previous deployment's image without rebuilding.
+        Default target: the previous live version."""
+        s = agent_ops.site_ref(client, site)
+        res = client.rollback_site(s["id"], version=version)
+        if wait:
+            res["pipeline"] = wait_summary(res["pipeline_run_id"], 600, path_of(site, s))
+        return res
+
+    @tool(idempotent=True, title="Restart site")
+    def restart_site(site: str) -> dict:
+        """Restart the site's container from its current image (no rebuild)."""
+        s = agent_ops.site_ref(client, site)
+        return client.restart_site(s["id"])
+
+    @tool(destructive=True, idempotent=True, title="Stop site")
+    def stop_site(site: str) -> dict:
+        """Stop the site's container (it stays configured; deploy/restart to bring it back)."""
+        s = agent_ops.site_ref(client, site)
+        return client.stop_site(s["id"])
+
+    @tool(idempotent=True, title="Set environment variables")
+    def set_env(site: str, vars: dict[str, str], scope: Literal["runtime", "build"] = "runtime",
+                restart: bool = True) -> dict:
+        """Set environment variables (merged with existing). Restarts the site so they
+        take effect, unless restart is false. Build-scope vars need deploy_site."""
+        s = agent_ops.site_ref(client, site)
+        for k, v in vars.items():
+            client.set_env(s["id"], k, v, scope=scope)
+        out: dict = {"set": sorted(vars)}
+        if restart and scope != "build":
+            out["restart"] = client.restart_site(s["id"])
+        return out
+
+    @tool(destructive=True, title="Exec in site container")
+    def exec_in_site(site: str, command: list[str] | str, timeout_seconds: int = 30,
+                     workdir: str | None = None) -> dict:
+        """Run a command inside the site's running container (like docker exec).
+        command is an argv list, or a string run with `sh -c`. Changes made this way are
+        lost on the next deploy; change the source for anything permanent."""
+        s = agent_ops.site_ref(client, site)
+        return client.exec_in_site(s["id"], command, timeout=min(timeout_seconds, 300),
+                                   workdir=workdir)
+
+    @tool(title="Run a program")
+    def run_program(
+        workspace: str,
+        files: list[dict] | None = None,
+        image: str | None = None,
+        runtime: Runtime | None = None,
+        command: list[str] | str | None = None,
+        env: dict[str, str] | None = None,
+        timeout_seconds: int = 300,
+        memory_mb: int = 512,
+        network: bool = True,
+        name: str = "job",
+        wait: bool = True,
+    ) -> dict:
+        """Run a program once in an isolated, resource-limited container; return its output.
+
+        Give files (+ runtime, e.g. python, and command such as ["python", "main.py"]) or an
+        image (e.g. "alpine:3.20") with a command. network=false cuts all network access.
+        Returns status (succeeded/failed/timed_out), exit_code and logs (stdout+stderr).
+        """
+        if bool(files) == bool(image):
+            raise ValueError("Give exactly one of files or image")
+        ws = agent_ops.workspace_ref(client, workspace)
+        job = client.create_job(ws["id"], name=name, files=files, image=image, runtime=runtime,
+                                command=command, env=env or {}, timeout_seconds=timeout_seconds,
+                                memory_mb=memory_mb, network=network, wait=60 if wait else 0)
+        if wait and job["status"] not in JOB_TERMINAL:
+            job = client.wait_job(job["id"], timeout=timeout_seconds + 600)
+        keep = ("id", "status", "exit_code", "logs", "error", "image_ref", "started_at", "finished_at")
+        out = {k: job.get(k) for k in keep}
+        if job.get("status") == "failed" and not job.get("logs"):
+            out["build_logs"] = (job.get("build_logs") or "")[-6000:]
+        return out
+
+    @tool(destructive=True, idempotent=True, title="Cancel job")
+    def cancel_job(job_id: str) -> dict:
+        """Cancel a pending or running program run."""
+        return client.cancel_job(job_id)
+
+    return mcp
+
+
+def main() -> None:  # pragma: no cover - console entry point
+    build_server().run("stdio")
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "adhara-engine": {
+      "command": "adhara-engine",
+      "args": ["mcp"]
+    }
+  }
+}

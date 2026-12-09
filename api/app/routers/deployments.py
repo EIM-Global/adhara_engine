@@ -7,6 +7,10 @@ Deploy flow:
     -> Returns 202 with pipeline_run_id
     -> Worker executes: clone -> scan -> build -> push -> deploy
 
+Rollback / exec:
+  POST /api/v1/sites/{id}/rollback       — redeploy an earlier image (no rebuild)
+  POST /api/v1/sites/{id}/exec           — run a command in the live container
+
 Pipeline monitoring:
   GET /api/v1/sites/{id}/pipelines       — list pipeline runs
   GET /api/v1/pipelines/{id}             — get pipeline run with stages
@@ -15,17 +19,17 @@ Pipeline monitoring:
 Legacy sync deploy is still available via `synchronous: true` in request body.
 """
 
+import asyncio
+import logging
 import uuid
 from datetime import datetime, timezone
 
-from arq import ArqRedis
-from arq.connections import RedisSettings, create_pool
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_auth
 from app.core.authorize import authorize
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.permissions import Permission
 from app.models.deployment import Deployment
@@ -37,29 +41,10 @@ from app.schemas.pipeline import (
     PipelineRunResponse,
     PipelineRunSummary,
 )
-from app.services import container_manager
+from app.services import container_manager, pipeline_queue
 
 router = APIRouter(tags=["deployments"])
-
-# Redis pool for enqueueing jobs — lazily initialized
-_arq_pool: ArqRedis | None = None
-
-
-async def _get_arq_pool() -> ArqRedis:
-    """Get or create the ARQ Redis connection pool."""
-    global _arq_pool
-    if _arq_pool is None:
-        # Parse redis URL
-        url = settings.redis_url.replace("redis://", "")
-        parts = url.split("/")
-        host_port = parts[0]
-        database = int(parts[1]) if len(parts) > 1 else 0
-        host, port = (host_port.rsplit(":", 1) + ["6379"])[:2]
-        _arq_pool = await create_pool(
-            RedisSettings(host=host, port=int(port), database=database)
-        )
-    return _arq_pool
-
+logger = logging.getLogger(__name__)
 
 # ── Deploy ────────────────────────────────────────────────────────────
 
@@ -95,35 +80,14 @@ async def deploy_site(
             raise HTTPException(status_code=500, detail=str(e))
 
     # Pipeline-based async deploy
-    user_id = user.get("sub", "unknown")
-
-    run = PipelineRun(
-        site_id=site.id,
-        tenant_id=site.tenant_id,
-        trigger="manual",
-        git_provider=site.git_provider,
+    run = await pipeline_queue.start_pipeline(
+        db,
+        site,
+        user,
         git_ref=body.git_ref if body else None,
         commit_sha=body.commit_sha if body else None,
-        status="pending",
-        build_driver=body.build_driver if body else site.build_driver,
-        triggered_by=user_id,
+        build_driver=body.build_driver if body else None,
     )
-    db.add(run)
-    db.commit()
-    db.refresh(run)
-
-    # Enqueue pipeline job
-    try:
-        pool = await _get_arq_pool()
-        await pool.enqueue_job("run_pipeline", str(run.id))
-    except Exception as e:
-        run.status = "failed"
-        db.commit()
-        raise HTTPException(
-            status_code=503,
-            detail=f"Failed to enqueue pipeline job: {e}",
-        )
-
     return {
         "pipeline_run_id": str(run.id),
         "status": "pending",
@@ -369,34 +333,160 @@ async def retry_pipeline(
 
     await authorize(user, Permission.SITE_DEPLOY, "site", old_run.site_id, db)
 
-    user_id = user.get("sub", "unknown")
-    new_run = PipelineRun(
-        site_id=old_run.site_id,
-        tenant_id=old_run.tenant_id,
-        trigger="manual",
-        git_provider=old_run.git_provider,
+    site = db.query(Site).filter(Site.id == old_run.site_id).first()
+    if not site:
+        raise HTTPException(status_code=404, detail="Site not found")
+    new_run = await pipeline_queue.start_pipeline(
+        db,
+        site,
+        user,
+        # A retried rollback stays a rollback; anything else is a manual rebuild.
+        trigger="rollback" if old_run.trigger == "rollback" else "manual",
         git_ref=old_run.git_ref,
         commit_sha=old_run.commit_sha,
-        status="pending",
         build_driver=old_run.build_driver,
-        triggered_by=user_id,
+        image_ref=old_run.image_ref if old_run.trigger == "rollback" else None,
     )
-    db.add(new_run)
-    db.commit()
-    db.refresh(new_run)
-
-    try:
-        pool = await _get_arq_pool()
-        await pool.enqueue_job("run_pipeline", str(new_run.id))
-    except Exception as e:
-        new_run.status = "failed"
-        db.commit()
-        raise HTTPException(status_code=503, detail=f"Failed to enqueue pipeline job: {e}")
 
     return {
         "pipeline_run_id": str(new_run.id),
         "status": "pending",
         "message": "Pipeline retry enqueued.",
+    }
+
+
+# ── Rollback ─────────────────────────────────────────────────────
+
+
+class RollbackRequest(BaseModel):
+    """Pick the deployment to return to; defaults to the previous live one."""
+
+    deployment_id: uuid.UUID | None = None
+    version: int | None = None
+
+
+@router.post("/api/v1/sites/{site_id}/rollback", status_code=202)
+async def rollback_site(
+    site_id: uuid.UUID,
+    body: RollbackRequest | None = None,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_auth),
+):
+    """Redeploy the image of an earlier deployment without rebuilding.
+
+    Runs as a pipeline (trigger "rollback") whose build stages are skipped,
+    so it is tracked, cancellable and retryable like any other deploy.
+    """
+    await authorize(user, Permission.SITE_ROLLBACK, "site", site_id, db)
+    site = db.query(Site).filter(Site.id == site_id).first()
+    if not site:
+        raise HTTPException(status_code=404, detail="Site not found")
+
+    query = db.query(Deployment).filter(
+        Deployment.site_id == site_id, Deployment.image_tag.isnot(None)
+    )
+    if body and body.deployment_id:
+        target = query.filter(Deployment.id == body.deployment_id).first()
+    elif body and body.version is not None:
+        target = query.filter(Deployment.version == body.version).first()
+    else:
+        current = db.get(Deployment, site.current_deployment_id) if site.current_deployment_id else None
+        prev = query.filter(Deployment.status == "live")
+        if current:
+            prev = prev.filter(Deployment.version < current.version)
+        target = prev.order_by(Deployment.version.desc()).first()
+
+    if target is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No earlier deployment with a built image to roll back to",
+        )
+    if target.id == site.current_deployment_id:
+        raise HTTPException(status_code=409, detail=f"v{target.version} is already the live deployment")
+
+    run = await pipeline_queue.start_pipeline(
+        db,
+        site,
+        user,
+        trigger="rollback",
+        git_ref=f"rollback:v{target.version}",
+        image_ref=target.image_tag,
+    )
+    return {
+        "pipeline_run_id": str(run.id),
+        "status": "pending",
+        "target_version": target.version,
+        "target_deployment_id": str(target.id),
+        "image": target.image_tag,
+        "message": f"Rolling back to v{target.version}. Track with GET /api/v1/pipelines/{run.id}",
+    }
+
+
+# ── Exec ─────────────────────────────────────────────────────────────
+
+EXEC_OUTPUT_LIMIT = 64 * 1024
+
+
+class ExecRequest(BaseModel):
+    """A command to run inside the site's running container."""
+
+    command: list[str] | str = Field(
+        ..., description="argv list, or a string run with `sh -c`"
+    )
+    timeout: int = Field(30, ge=1, le=300, description="Seconds before the call returns")
+    workdir: str | None = None
+    user: str | None = None
+
+
+@router.post("/api/v1/sites/{site_id}/exec")
+async def exec_in_site(
+    site_id: uuid.UUID,
+    body: ExecRequest,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_auth),
+):
+    """Run a command in the live container and return its output.
+
+    For diagnostics and one-off maintenance (inspect config, run a migration).
+    Changes made this way are lost on the next deploy — put lasting changes in
+    the source or env vars instead. Requires the `site:exec` permission.
+    """
+    await authorize(user, Permission.SITE_EXEC, "site", site_id, db)
+    site = db.query(Site).filter(Site.id == site_id).first()
+    if not site:
+        raise HTTPException(status_code=404, detail="Site not found")
+
+    argv = ["sh", "-c", body.command] if isinstance(body.command, str) else body.command
+    if not argv:
+        raise HTTPException(status_code=422, detail="command must not be empty")
+
+    logger.info(
+        "exec on site %s by %s (%s): %s",
+        site.slug, user.get("sub"), user.get("token_name", "session"), argv,
+    )
+    container_ref = site.active_container_id or container_manager.site_container_name(db, site)
+    try:
+        result = await asyncio.wait_for(
+            asyncio.to_thread(
+                container_manager.exec_in_container, container_ref, argv, body.workdir, body.user
+            ),
+            timeout=body.timeout,
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail=f"Command still running after {body.timeout}s (it may continue in the container)",
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+    exit_code, output = result
+    truncated = len(output) > EXEC_OUTPUT_LIMIT
+    return {
+        "site_id": str(site_id),
+        "exit_code": exit_code,
+        "output": output[-EXEC_OUTPUT_LIMIT:],
+        "truncated": truncated,
     }
 
 

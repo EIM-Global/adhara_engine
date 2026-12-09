@@ -16,7 +16,13 @@ import logging
 import tempfile
 import time
 
-from app.services.build_drivers.base import BuildDriver, BuildRequest, BuildResult
+from app.services.build_drivers.base import (
+    BuildDriver,
+    BuildRequest,
+    BuildResult,
+    local_registry_unreachable,
+    registry_skipped_result,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +42,8 @@ class LocalBuildKitBuilder(BuildDriver):
         try:
             if request.source_type == "git_repo":
                 clone_dir = tempfile.mkdtemp(prefix="ae-clone-")
+                # Hand the directory to the pipeline explicitly (it owns cleanup).
+                request.source_dir = clone_dir
 
                 clone_url = request.source_url
                 if request.git_token and clone_url and clone_url.startswith("https://"):
@@ -267,6 +275,8 @@ class LocalBuildKitBuilder(BuildDriver):
                         logs.append(line)
 
             if push_proc.returncode != 0:
+                if local_registry_unreachable(registry_url, (stdout or b"").decode(errors="replace")):
+                    return registry_skipped_result(image_tag, logs, start, "not reachable")
                 return BuildResult(
                     success=False,
                     error=f"Push failed (exit {push_proc.returncode})",

@@ -6,6 +6,8 @@ from fastapi import FastAPI
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.routers import (
+    jobs,
+    source,
     tenants,
     workspaces,
     sites,
@@ -74,6 +76,8 @@ app.include_router(health.router)
 app.include_router(previews.router)
 app.include_router(platform.router)
 app.include_router(registry.router)
+app.include_router(source.router)
+app.include_router(jobs.router)
 
 
 # ── Rate Limiting ─────────────────────────────────────────────────

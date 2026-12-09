@@ -1,18 +1,22 @@
 """HTTP client wrapper for the Adhara Engine API."""
 
-import os
+import time
 
 import httpx
 
-DEFAULT_BASE_URL = "http://localhost:8000"
+from adhara_engine_cli import config
+
+DEFAULT_BASE_URL = config.DEFAULT_URL
+PIPELINE_TERMINAL = ("succeeded", "failed", "cancelled")
+JOB_TERMINAL = ("succeeded", "failed", "timed_out", "cancelled")
 
 
 class EngineClient:
     """Synchronous HTTP client for the Adhara Engine API."""
 
-    def __init__(self, base_url: str = DEFAULT_BASE_URL, token: str | None = None):
-        self.base_url = base_url.rstrip("/")
-        self.token = token or os.environ.get("ADHARA_ENGINE_TOKEN", "")
+    def __init__(self, base_url: str | None = None, token: str | None = None):
+        # Flag > env > ~/.config/adhara-engine/config.json > localhost
+        self.base_url, self.token = config.resolve(base_url, token)
         headers = {}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
@@ -195,6 +199,116 @@ class EngineClient:
 
     def delete_registry_repo(self, repository: str) -> dict:
         return self._request("DELETE", f"/api/v1/registry/{repository}")
+
+    # ── Source uploads / apps (agent workflows) ─────────────────────────
+
+    def push_source_archive(self, site_id: str, archive: bytes, *, runtime: str | None = None,
+                            start_command: str | None = None, deploy: bool = True) -> dict:
+        data = {"deploy": "true" if deploy else "false"}
+        if runtime:
+            data["runtime"] = runtime
+        if start_command:
+            data["start_command"] = start_command
+        return self._request(
+            "POST", f"/api/v1/sites/{site_id}/source",
+            files={"archive": ("source.tar.gz", archive, "application/gzip")},
+            data=data, timeout=120.0,
+        )
+
+    def push_source_files(self, site_id: str, files: list[dict], *, runtime: str | None = None,
+                          start_command: str | None = None, deploy: bool = True) -> dict:
+        return self._request("POST", f"/api/v1/sites/{site_id}/source/files", json={
+            "files": files, "runtime": runtime, "start_command": start_command, "deploy": deploy,
+        }, timeout=120.0)
+
+    def list_source_uploads(self, site_id: str) -> list:
+        return self._request("GET", f"/api/v1/sites/{site_id}/source")
+
+    def read_source(self, site_id: str, upload_id: str | None = None, path: str | None = None) -> dict:
+        params = {k: v for k, v in {"upload_id": upload_id, "path": path}.items() if v}
+        return self._request("GET", f"/api/v1/sites/{site_id}/source/files", params=params)
+
+    def upsert_app(self, workspace_id: str, slug: str, files: list[dict], **kwargs) -> dict:
+        body = {"files": files, **{k: v for k, v in kwargs.items() if v is not None}}
+        return self._request("PUT", f"/api/v1/workspaces/{workspace_id}/apps/{slug}",
+                             json=body, timeout=120.0)
+
+    def rollback_site(self, site_id: str, version: int | None = None,
+                      deployment_id: str | None = None) -> dict:
+        body = {k: v for k, v in {"version": version, "deployment_id": deployment_id}.items() if v}
+        return self._request("POST", f"/api/v1/sites/{site_id}/rollback", json=body)
+
+    def exec_in_site(self, site_id: str, command: list[str] | str, *, timeout: int = 30,
+                     workdir: str | None = None, user: str | None = None) -> dict:
+        body = {"command": command, "timeout": timeout}
+        if workdir:
+            body["workdir"] = workdir
+        if user:
+            body["user"] = user
+        return self._request("POST", f"/api/v1/sites/{site_id}/exec", json=body,
+                             timeout=timeout + 15)
+
+    def resolve_path(self, path: str) -> dict:
+        """'tenant[/workspace[/site]]' -> ids, checked against the caller's own scopes."""
+        return self._request("GET", "/api/v1/resolve", params={"path": path})
+
+    def list_all_sites(self) -> list:
+        return self._request("GET", "/api/v1/sites")
+
+    # ── Jobs (run-once programs) ────────────────────────────────────────
+
+    def create_job(self, workspace_id: str, **body) -> dict:
+        wait = int(body.get("wait") or 0)
+        return self._request("POST", f"/api/v1/workspaces/{workspace_id}/jobs",
+                             json={k: v for k, v in body.items() if v is not None},
+                             timeout=120.0 + wait)
+
+    def list_jobs(self, workspace_id: str, limit: int = 20) -> list:
+        return self._request("GET", f"/api/v1/workspaces/{workspace_id}/jobs", params={"limit": limit})
+
+    def get_job(self, job_id: str, wait: int = 0) -> dict:
+        return self._request("GET", f"/api/v1/jobs/{job_id}", params={"wait": wait},
+                             timeout=30.0 + wait)
+
+    def cancel_job(self, job_id: str) -> dict:
+        return self._request("POST", f"/api/v1/jobs/{job_id}/cancel")
+
+    # ── Tokens ──────────────────────────────────────────────────────────
+
+    def list_tokens(self) -> list:
+        return self._request("GET", "/api/v1/tokens")
+
+    def create_token(self, name: str, scopes: list[dict], expires_at: str | None = None) -> dict:
+        body: dict = {"name": name, "scopes": scopes}
+        if expires_at:
+            body["expires_at"] = expires_at
+        return self._request("POST", "/api/v1/tokens", json=body)
+
+    def revoke_token(self, token_id: str) -> dict:
+        return self._request("DELETE", f"/api/v1/tokens/{token_id}")
+
+    # ── Waiting helpers ─────────────────────────────────────────────────
+
+    def wait_pipeline(self, run_id: str, timeout: float = 900, interval: float = 2.0,
+                      on_update=None) -> dict:
+        """Poll a pipeline run until it finishes (or timeout). Returns the last state."""
+        deadline = time.monotonic() + timeout
+        while True:
+            run = self.get_pipeline(run_id)
+            if on_update:
+                on_update(run)
+            if run.get("status") in PIPELINE_TERMINAL or time.monotonic() >= deadline:
+                return run
+            time.sleep(interval)
+
+    def wait_job(self, job_id: str, timeout: float = 1900) -> dict:
+        """Long-poll a job until it finishes (or timeout)."""
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = int(max(1, min(60, deadline - time.monotonic())))
+            job = self.get_job(job_id, wait=remaining)
+            if job.get("status") in JOB_TERMINAL or time.monotonic() >= deadline:
+                return job
 
     # ── System ───────────────────────────────────────────────────────────
 

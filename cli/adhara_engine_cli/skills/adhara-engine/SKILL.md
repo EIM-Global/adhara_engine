@@ -1,0 +1,65 @@
+---
+name: adhara-engine
+description: Operate an Adhara Engine instance — list tenants/workspaces/sites, deploy or rebuild, restart, stop, roll back, set env vars, create scoped tokens. Use whenever the user mentions Adhara Engine, a site path like tenant/workspace/site, or asks to deploy, redeploy, rebuild, roll back or manage apps "on the engine".
+---
+
+# Operating Adhara Engine
+
+Adhara Engine hosts containerised apps called **sites**, grouped as
+`tenant/workspace/site`, plus one-off program runs called **jobs**.
+
+## How to talk to it
+
+Prefer the `adhara-engine` MCP tools when they are available (tool names like
+`engine_overview`, `deploy_app`, `get_site`). Otherwise use the CLI:
+
+```bash
+adhara-engine --json <command>   # machine-readable; progress goes to stderr
+```
+
+If neither works, check the connection: `adhara-engine login --url URL --token TOKEN`
+saves credentials to `~/.config/adhara-engine/config.json` (env vars
+`ADHARA_ENGINE_URL` / `ADHARA_ENGINE_TOKEN` override it). Raw REST is documented in
+`AGENT_GUIDE.md` at the repository root.
+
+References: sites are `tenant/workspace/site` or a UUID; workspaces are
+`tenant/workspace` or a UUID.
+
+## Start by looking
+
+- MCP: `engine_overview` → every workspace and site the token can reach.
+- CLI: `adhara-engine site list -w tenant/workspace`, `adhara-engine site info T/W/S`.
+
+## Common operations
+
+| Goal | MCP tool | CLI |
+|---|---|---|
+| Rebuild from configured source (git/upload/image) | `deploy_site` | `site deploy T/W/S` |
+| Ship new code from files/directory | `deploy_app` / `push_source` | `app up T/W SLUG DIR` / `site push T/W/S DIR` |
+| Restart current image (no rebuild) | `restart_site` | `site restart T/W/S` |
+| Undo a bad release | `rollback_site` | `site rollback T/W/S [--version N]` |
+| Set env vars | `set_env` (restarts) | `env set T/W/S KEY VALUE` then `site restart` |
+| Status, deployments, pipelines | `get_site` | `site info`, `deploy list`, `pipeline list` |
+| Logs | `get_logs` | `site logs T/W/S -n 200` |
+| Run a command in the container | `exec_in_site` | `site exec T/W/S -- cmd` |
+| Run a program once | `run_program` | `run T/W -d DIR -r python -- python main.py` |
+
+CLI commands that start a pipeline wait for it and exit non-zero on failure; the
+MCP tools return a stage-by-stage summary with the failing stage's log tail.
+
+## Rules
+
+- **Confirm before destructive or outward-facing actions** the user did not ask for:
+  stopping or deleting sites, rolling back production, revealing secret values
+  (`get_env` with `reveal`), creating tokens.
+- Never put secrets in uploaded files; use `set_env`. Directory uploads already skip
+  `.env*`, keys and `.git`.
+- `exec_in_site` changes are lost on the next deploy — fix the source for anything permanent.
+- After any deploy, report the result: pipeline status, URL
+  (`http://SITE.WORKSPACE.TENANT.localhost` locally) and host port.
+- For an AI agent's own access, create a scoped token rather than using an admin token:
+  `adhara-engine token create NAME --workspace T/W --preset agent` (presets: viewer,
+  deployer, runner, agent). The token is shown once.
+
+Related skills: `adhara-ship-app` (build and iterate on an app), `adhara-run-program`
+(one-off scripts), `adhara-debug-site` (something is broken).

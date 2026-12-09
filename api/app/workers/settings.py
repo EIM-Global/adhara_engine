@@ -8,10 +8,11 @@ This module defines the WorkerSettings class that ARQ uses to:
   - Set concurrency and retry policies
 """
 
-from arq import cron
+from arq import cron, func
 from arq.connections import RedisSettings
 
 from app.core.config import settings
+from app.workers.jobs import run_job
 from app.workers.pipeline import run_pipeline
 
 
@@ -44,7 +45,9 @@ class WorkerSettings:
     redis_settings = _parse_redis_url(settings.redis_url)
 
     # Task functions — must be actual callables, not string paths
-    functions = [run_pipeline]
+    # run_job gets its own ceiling: a job's timeout_seconds (max 1800) plus
+    # build and cleanup time; pipelines keep the 10-minute default below.
+    functions = [run_pipeline, func(run_job, timeout=2400)]
 
     # Cron jobs — periodic tasks
     cron_jobs = [

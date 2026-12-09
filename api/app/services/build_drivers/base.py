@@ -45,6 +45,11 @@ class BuildRequest:
     scan_enabled: bool = False
     scan_fail_on: str = "critical"  # "critical", "high", "medium", "low"
 
+    # Working copy of the source, set by the clone stage (git) or by the
+    # pipeline before clone (upload). The pipeline passes it to scan/build
+    # and deletes it when the run finishes.
+    source_dir: str | None = None
+
     # Registry (for push stage)
     registry_url: str | None = None  # e.g., "localhost:5000"
 
@@ -95,7 +100,10 @@ class BuildDriver(ABC):
         For git_repo: clone the repository to a temp directory.
         For docker_image: no-op (image already exists).
         For docker_registry: no-op (will pull in build stage).
-        For upload: download from MinIO.
+        For upload: no-op — the pipeline extracts the stored archive into
+        request.source_dir before calling clone.
+
+        Drivers that create a working directory must set request.source_dir.
         """
         ...
 
@@ -124,3 +132,43 @@ class BuildDriver(ABC):
         If no registry is configured, returns the local image tag.
         """
         ...
+
+
+# ── Shared helpers ──────────────────────────────────────────────────
+
+_LOCAL_REGISTRY_HOSTS = ("localhost", "127.0.0.1", "registry")
+_UNREACHABLE_MARKERS = (
+    "connection refused", "no such host", "server misbehaving",
+    "i/o timeout", "connect: cannot assign", "network is unreachable",
+)
+
+
+def local_registry_unreachable(registry_url: str | None, error_text: str) -> bool:
+    """True if a push failed only because the engine's own registry is not running.
+
+    The registry is an optional compose profile. On a single-host engine the
+    image built by the local daemon is enough to deploy, so drivers treat an
+    unreachable *local* registry as "skip push", never a failed pipeline.
+    Remote registries still fail loudly.
+    """
+    if not registry_url:
+        return False
+    host = registry_url.split("/", 1)[0].split(":", 1)[0]
+    text = (error_text or "").lower()
+    return host in _LOCAL_REGISTRY_HOSTS and any(m in text for m in _UNREACHABLE_MARKERS)
+
+
+def registry_skipped_result(image_tag: str, logs: list[str], started: float, reason: str) -> BuildResult:
+    """Successful push result that keeps the local image (see local_registry_unreachable)."""
+    import time
+
+    logs.append(
+        f"Registry {reason} — skipping push and deploying the local image {image_tag}. "
+        "Enable the 'registry' compose profile to keep images in the registry."
+    )
+    return BuildResult(
+        success=True,
+        image_tag=image_tag,
+        push_logs="\n".join(logs),
+        push_duration_ms=int((time.monotonic() - started) * 1000),
+    )

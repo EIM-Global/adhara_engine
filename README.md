@@ -577,6 +577,55 @@ That's the complete workflow: build an image, create a site, deploy. The site is
 
 See the [example site README](examples/podcast-site/README.md) for more details, including how to deploy to Vercel.
 
+## Driving the Engine from AI (Claude, MCP, scripts)
+
+The engine can be operated end-to-end by an AI assistant: ship a tool from a handful of
+files (no git repo), change a running app and redeploy, roll back, look inside a live
+container, and run one-off programs in a sandboxed container.
+
+```bash
+pip install -e cli/                                   # CLI + MCP server
+adhara-engine login --url http://localhost:8000 --token <admin-or-user-token>
+# Give the AI a token limited to one workspace (deploy + exec + jobs):
+adhara-engine token create claude-agent --workspace acme/tools --preset agent --save
+adhara-engine claude install                          # Claude Code skills + MCP registration
+```
+
+In this repository Claude Code picks up the skills in `.claude/skills/` and the MCP
+server in `.mcp.json` automatically. Elsewhere, `adhara-engine claude install` copies the
+skills to `~/.claude/skills` and runs `claude mcp add adhara-engine -- adhara-engine mcp`.
+Other MCP clients can launch `adhara-engine mcp` (stdio) or connect to
+`adhara-engine mcp --http` (`http://127.0.0.1:8765/mcp`); `--read-only` exposes only
+tools that change nothing.
+
+| Skill | Use it for |
+|---|---|
+| `adhara-engine` | Operating the engine: list, deploy, restart, roll back, env, tokens |
+| `adhara-ship-app` | Building a small app/tool from files, deploying it, iterating on it |
+| `adhara-run-program` | Running a script once and getting its output |
+| `adhara-debug-site` | Diagnosing a failing build or a broken site |
+
+The same workflows from a shell:
+
+```bash
+adhara-engine app up acme/tools hello ./hello -r python      # create-or-update + deploy
+adhara-engine site push acme/tools/hello ./hello             # ship a new version
+adhara-engine site rollback acme/tools/hello                 # back to the previous image
+adhara-engine site exec acme/tools/hello -- env              # inspect the live container
+adhara-engine run acme/tools -d ./job -r python -- python main.py   # one-off program
+```
+
+API details (source uploads, `/apps/{slug}`, rollback, exec, jobs, `/resolve`, token
+scopes) are in [AGENT_GUIDE.md](AGENT_GUIDE.md#ai-native-workflows).
+
+**Safety model.** Every AI action goes through the REST API with the token's
+permissions. Token scopes are enforced per resource (a workspace-scoped token cannot touch
+other workspaces) and never exceed the owner's role. `site:exec` and
+`workspace:run_jobs` are separate permissions. Jobs run with memory/CPU/PID limits and
+a timeout, on the default bridge network or with no network at all — never on the
+engine's internal network. They are removed afterwards. Directory uploads skip `.env*`
+files, keys and `.git`.
+
 ## Deployment Profiles
 
 Adhara Engine uses Docker Compose profiles to let you run only the services you need. The core profile is lightweight (~500MB) and uses API token auth — no SSO provider, Grafana, or MinIO required.

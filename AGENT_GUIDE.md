@@ -2,6 +2,11 @@
 
 > **Purpose**: This document gives an AI agent everything it needs to programmatically create tenants, workspaces, sites, and deploy applications through the Adhara Engine API. No codebase scanning required.
 
+> **Fastest path for AI assistants:** use the MCP server (`adhara-engine mcp`) or the
+> CLI's agent commands (`app up`, `site push`, `run`, `site rollback`, `site exec`) —
+> see [AI-native workflows](#ai-native-workflows). Claude Code skills live in
+> `cli/adhara_engine_cli/skills/` (`adhara-engine claude install`).
+
 ---
 
 ## Quick Start
@@ -34,7 +39,7 @@ SITE_ID=$(echo $SITE | jq -r '.id')
 # 4. Set env vars
 curl -s -X PUT "$ENGINE_URL/api/v1/sites/$SITE_ID/env" \
   -H "$AUTH" -H "Content-Type: application/json" \
-  -d '{"runtime_env":{"DATABASE_URL":"postgres://...","SECRET_KEY":"xxx"}}'
+  -d '{"vars":[{"key":"DATABASE_URL","value":"postgres://..."},{"key":"SECRET_KEY","value":"xxx"}]}'
 
 # 5. Deploy
 curl -s -X POST "$ENGINE_URL/api/v1/sites/$SITE_ID/deploy" \
@@ -178,22 +183,21 @@ Sites are individual deployed applications (containers).
 | `PUT` | `/sites/{site_id}/env` | Set env vars (bulk) |
 | `DELETE` | `/sites/{site_id}/env/{key}` | Remove single var |
 
-**Set env vars request:**
+**Set env vars request** (merged into existing vars; `scope` defaults to `runtime`):
 ```json
 {
-  "runtime_env": {
-    "DATABASE_URL": "postgres://user:pass@host/db",
-    "SECRET_KEY": "xxx",
-    "DEBUG": "false"
-  },
-  "build_env": {
-    "PUBLIC_API_URL": "https://api.example.com"
-  }
+  "vars": [
+    {"key": "DATABASE_URL", "value": "postgres://user:pass@host/db"},
+    {"key": "DEBUG", "value": "false", "scope": "runtime"},
+    {"key": "PUBLIC_API_URL", "value": "https://api.example.com", "scope": "build"}
+  ]
 }
 ```
 
-- `runtime_env` — injected into the running container
-- `build_env` — available during Docker build (as ARGs)
+The response (and `GET`) is `{"runtime_env": {...}, "build_env": {...}}`.
+
+- `runtime` scope — injected into the running container (restart the site to apply)
+- `build` scope — available during Docker build (as ARGs; redeploy to apply)
 
 ---
 
@@ -203,7 +207,9 @@ Sites are individual deployed applications (containers).
 |--------|------|---------|
 | `POST` | `/sites/{site_id}/deploy` | Trigger deployment (returns 202) |
 | `POST` | `/sites/{site_id}/stop` | Stop container |
-| `POST` | `/sites/{site_id}/restart` | Restart (redeploy) |
+| `POST` | `/sites/{site_id}/restart` | Restart from the current image (no rebuild) |
+| `POST` | `/sites/{site_id}/rollback` | Redeploy an earlier version's image (see below) |
+| `POST` | `/sites/{site_id}/exec` | Run a command in the live container (see below) |
 | `GET` | `/sites/{site_id}/status` | Container status |
 | `GET` | `/sites/{site_id}/logs?tail=100` | Container logs |
 | `GET` | `/sites/{site_id}/deployments` | Deployment history |
@@ -242,6 +248,123 @@ Returns `202 Accepted` with `pipeline_run_id` for async tracking.
 | `PATCH` | `/sites/{site_id}/ports` | Update port assignments |
 
 Host ports are auto-assigned from the range 4001-5000.
+
+---
+
+## AI-native workflows
+
+These endpoints let an AI assistant (or any script) ship and change software without a git
+repository, roll back, inspect running containers and run small programs.
+
+### Resolve slug paths
+
+`GET /api/v1/resolve?path=tenant/workspace/site` → `{tenant_id, workspace_id, site_id, ...}`.
+Checks view permission on the resolved resource only, so scoped tokens can use slug paths.
+Unknown or invisible paths return 404.
+
+### Upload source (no git needed)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `PUT` | `/workspaces/{ws_id}/apps/{slug}` | Create-or-update a site from files and deploy — one call |
+| `POST` | `/sites/{site_id}/source/files` | Replace a site's source with JSON files (+ deploy) |
+| `POST` | `/sites/{site_id}/source` | Same, multipart `archive` (tar / tar.gz / zip) |
+| `GET` | `/sites/{site_id}/source` | List stored uploads (last 10 kept) |
+| `GET` | `/sites/{site_id}/source/files?path=&upload_id=` | Read files back (edit → push loop) |
+
+```json
+PUT /api/v1/workspaces/{ws_id}/apps/hello
+{
+  "files": [
+    {"path": "app.py", "content": "..."},
+    {"path": "logo.png", "content": "<base64>", "encoding": "base64"},
+    {"path": "run.sh", "content": "...", "executable": true}
+  ],
+  "runtime": "python",              // python | node | static | shell — only if no Dockerfile
+  "start_command": "python app.py", // optional; sensible defaults per runtime
+  "container_port": 8080,           // the program must listen on $PORT
+  "env": {"GREETING": "hi"},        // optional runtime vars (merged)
+  "deploy": true
+}
+→ {"site_id", "created", "pipeline_run_id", "hostname", "host_port", "upload": {...}}
+```
+
+Each push replaces the whole source. If the upload has no Dockerfile and no `runtime` is
+given, the engine reuses the Dockerfile it generated for the previous upload, so an
+"edit one file and push again" loop needs no extra fields. Limits (env-configurable):
+25 MB packed, 200 MB unpacked, 5000 files; symlinks and `..` paths are rejected.
+
+### Rollback
+
+`POST /sites/{site_id}/rollback` with `{}` (previous live version), `{"version": 3}` or
+`{"deployment_id": "..."}`. Redeploys that deployment's image without rebuilding (and
+points uploaded-source sites back at that version's source). Returns `pipeline_run_id`.
+
+### Exec
+
+`POST /sites/{site_id}/exec` with `{"command": ["ls", "-la"] | "sh string", "timeout": 30,
+"workdir": null, "user": null}` → `{"exit_code", "output", "truncated"}`. Max 300s, output
+capped at 64 KB. Changes made this way are lost on the next deploy.
+
+### Jobs — run a program once
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `POST` | `/workspaces/{ws_id}/jobs` | Start a job (optionally wait up to 120s) |
+| `GET` | `/workspaces/{ws_id}/jobs` | Recent jobs |
+| `GET` | `/jobs/{job_id}?wait=60` | Status/logs; long-polls with `wait` |
+| `POST` | `/jobs/{job_id}/cancel` | Cancel |
+
+```json
+POST /api/v1/workspaces/{ws_id}/jobs
+{
+  "files": [{"path": "main.py", "content": "print(2**100)"}],  // or "image": "alpine:3.20"
+  "runtime": "python",
+  "command": ["python", "main.py"],
+  "env": {}, "timeout_seconds": 300, "memory_mb": 512, "cpus": 1.0,
+  "network": true,   // false = no network at all
+  "wait": 60
+}
+→ {"id", "status": "pending|building|running|succeeded|failed|timed_out|cancelled",
+   "exit_code", "logs", "build_logs", "error", ...}
+```
+
+Jobs run in a throwaway container with memory/CPU/PID limits, on the default bridge
+network (never the engine's internal network), and are removed afterwards with their image.
+
+### MCP server and CLI
+
+```bash
+pip install -e cli/                    # installs `adhara-engine` (includes the MCP server)
+adhara-engine login --url http://localhost:8000 --token ae_live_...
+adhara-engine claude install           # Claude Code skills + `claude mcp add adhara-engine`
+adhara-engine mcp                      # stdio MCP server (what Claude Code launches)
+adhara-engine mcp --http --port 8765   # streamable HTTP at http://127.0.0.1:8765/mcp
+adhara-engine mcp --read-only          # only tools that change nothing
+```
+
+MCP tools: `engine_overview`, `list_sites`, `get_site`, `get_logs`, `get_pipeline`,
+`read_source`, `get_env` (values masked unless `reveal`), `get_job`, `list_jobs`,
+`deploy_app`, `push_source`, `create_site`, `deploy_site`, `rollback_site`, `restart_site`,
+`stop_site`, `set_env`, `exec_in_site`, `run_program`, `cancel_job`.
+
+CLI equivalents (all accept `tenant/workspace/site` or UUIDs, wait for pipelines and exit
+non-zero on failure; add `--json` for machine-readable output):
+
+```bash
+adhara-engine app up acme/tools hello ./hello -r python -s "python app.py" -e KEY=V
+adhara-engine site push acme/tools/hello ./hello          # new version from a directory
+adhara-engine site source acme/tools/hello -o ./hello     # download current source
+adhara-engine site rollback acme/tools/hello [--version 3]
+adhara-engine site exec acme/tools/hello -- ls -la /app   # exits with the command's code
+adhara-engine run acme/tools -d ./script -r python -- python main.py
+adhara-engine run acme/tools -i alpine:3.20 --no-network -- sh -c 'echo hi'
+adhara-engine job list acme/tools ; adhara-engine job wait <id>
+adhara-engine pipeline wait <pipeline_run_id>
+```
+
+Directory uploads skip `.git`, `node_modules`, virtualenvs, caches and secrets (`.env*`,
+`*.pem`, `*.key`); add patterns in `.adharaignore`.
 
 ---
 
@@ -296,6 +419,21 @@ Roles are hierarchical — a tenant_admin inherits workspace and site permission
 
 Key permissions for deployment scripts: `SITE_CREATE`, `SITE_DEPLOY`, `SITE_ENV`, `SITE_UPDATE`, `WORKSPACE_CREATE`, `TENANT_CREATE`
 
+Agent-related permissions: `site:exec` (run commands in a live container — tenant owner/admin,
+workspace admin, site admin) and `workspace:run_jobs` (run one-off programs — tenant owner/admin,
+workspace admin/deployer).
+
+**API token scopes are enforced per resource.** A scope
+`{"resource_type":"workspace","resource_id":"<uuid>","permissions":[...]}` grants those
+permissions on that workspace and the sites in it only — and never more than the token's
+owner has. Create one for an agent with:
+
+```bash
+adhara-engine token create claude-agent --workspace acme/production --preset agent --save
+```
+
+Presets: `viewer`, `deployer`, `runner` (jobs only), `agent` (deploy + exec + jobs).
+
 ---
 
 ## CLI Reference
@@ -341,7 +479,7 @@ POST /workspaces/{ws_id}/sites
 
 # Set frontend env to point to backend
 PUT /sites/{frontend_id}/env
-  {"build_env":{"PUBLIC_API_URL":"http://api.{workspace}.{tenant}.localhost"}}
+  {"vars":[{"key":"PUBLIC_API_URL","value":"http://api.{workspace}.{tenant}.localhost","scope":"build"}]}
 
 # Deploy both
 POST /sites/{backend_id}/deploy

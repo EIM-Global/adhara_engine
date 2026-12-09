@@ -378,3 +378,56 @@ async def get_port_table(
         }
         for s in sites
     ]
+
+
+# ── Slug path resolution ─────────────────────────────────────────────
+
+
+@router.get("/api/v1/resolve")
+async def resolve_path(
+    path: str,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_auth),
+):
+    """Resolve 'tenant', 'tenant/workspace' or 'tenant/workspace/site' to IDs.
+
+    Checks view permission on the resolved resource only, so a token scoped to
+    one workspace or site can still address it by its slug path. Anything that
+    doesn't exist or isn't visible answers 404 (no existence leaks).
+    """
+    parts = [p for p in path.strip("/").split("/") if p]
+    if not 1 <= len(parts) <= 3:
+        raise HTTPException(status_code=422, detail="Expected tenant[/workspace[/site]]")
+    not_found = HTTPException(status_code=404, detail=f"'{path}' not found")
+
+    tenant = db.query(Tenant).filter(Tenant.slug == parts[0]).first()
+    if not tenant:
+        raise not_found
+    out: dict = {"tenant_id": str(tenant.id), "tenant_slug": tenant.slug}
+    target = (Permission.TENANT_VIEW, "tenant", tenant.id)
+
+    if len(parts) >= 2:
+        ws = (
+            db.query(Workspace)
+            .filter(Workspace.tenant_id == tenant.id, Workspace.slug == parts[1])
+            .first()
+        )
+        if not ws:
+            raise not_found
+        out.update(workspace_id=str(ws.id), workspace_slug=ws.slug)
+        target = (Permission.WORKSPACE_VIEW, "workspace", ws.id)
+
+    if len(parts) == 3:
+        site = db.query(Site).filter(Site.workspace_id == ws.id, Site.slug == parts[2]).first()
+        if not site:
+            raise not_found
+        out.update(site_id=str(site.id), site_slug=site.slug)
+        target = (Permission.SITE_VIEW, "site", site.id)
+
+    try:
+        await authorize(user, target[0], target[1], target[2], db)
+    except HTTPException as e:
+        if e.status_code == 403:
+            raise not_found
+        raise
+    return out

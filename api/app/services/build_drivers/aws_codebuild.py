@@ -58,6 +58,10 @@ class AWSCodeBuildDriver(BuildDriver):
                 )
 
             clone_dir = tempfile.mkdtemp(prefix="ae-aws-clone-")
+
+            # Hand the directory to the pipeline explicitly (it owns cleanup).
+
+            request.source_dir = clone_dir
             clone_url = request.source_url
             if request.git_token and clone_url and clone_url.startswith("https://"):
                 username = request.git_token_username or "oauth2"

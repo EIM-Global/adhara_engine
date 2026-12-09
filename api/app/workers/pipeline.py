@@ -9,9 +9,9 @@ On failure, records the error and stops the pipeline.
 """
 
 import logging
+import os
 import re
 import shutil
-import tempfile
 import time
 from datetime import datetime, timezone
 
@@ -23,6 +23,7 @@ from app.models.pipeline import PipelineRun, PipelineStage
 from app.models.site import Site
 from app.models.tenant import Tenant
 from app.models.workspace import Workspace
+from app.services import source_uploads
 from app.services.build_drivers import get_build_driver
 from app.services.build_drivers.base import BuildRequest
 from app.services.scan_drivers import get_scan_driver
@@ -68,7 +69,7 @@ async def run_pipeline(ctx: dict, pipeline_run_id: str) -> dict:
         dict with status and deployment_id (if successful)
     """
     db = SessionLocal()
-    clone_dir = None
+    build_request: BuildRequest | None = None
 
     try:
         # Load pipeline run and related objects
@@ -127,99 +128,45 @@ async def run_pipeline(ctx: dict, pipeline_run_id: str) -> dict:
             build_env=dict(site.build_env or {}),
             scan_enabled=site.scan_enabled,
             scan_fail_on=site.scan_fail_on or "critical",
-            registry_url="localhost:5000",  # Local registry
+            # Registry the daemon pushes to; "" disables pushing. An unreachable
+            # local registry (optional compose profile) falls back to the local image.
+            registry_url=os.environ.get("ADHARA_PIPELINE_REGISTRY", "localhost:5000") or None,
         )
 
-        # ── Stage 1: Clone ────────────────────────────────────────
-        clone_result = await _run_stage(
-            db, stages["clone"], driver.clone, build_request
-        )
-        if not clone_result.success:
-            _fail_run(db, run, clone_result.error, site=site)
-            return {"status": "failed", "error": clone_result.error}
-
-        # Track clone directory for cleanup
-        if site.source_type == "git_repo":
-            clone_dir = tempfile.gettempdir() + f"/ae-clone-"
-            # The clone dir was created inside the driver — find it
-            # We use the convention that clone_dir is in the build request
-            # For now, we re-derive it from the driver's temp dir pattern
-            import glob
-            dirs = sorted(glob.glob(tempfile.gettempdir() + "/ae-clone-*"), key=lambda d: -1 * int(d.split("-")[-1]) if d.split("-")[-1].isdigit() else 0)
-            clone_dir = dirs[0] if dirs else None
-
-        # Update commit SHA if we got it from clone
-        if build_request.commit_sha and not run.commit_sha:
-            run.commit_sha = build_request.commit_sha
-            db.commit()
-
-        # ── Stage 2: Scan (uses ScanDriver) ──────────────────────
-        if build_request.scan_enabled and clone_dir:
-            scanner = get_scan_driver()  # Uses default (semgrep)
-            scan_request = ScanRequest(
-                site_id=str(site.id),
-                site_slug=site.slug,
-                source_dir=clone_dir,
-                fail_on=build_request.scan_fail_on,
-                log_callback=build_request.log_callback,
+        if run.trigger == "rollback" and run.image_ref:
+            # Rollback: redeploy an image that was already built and pushed.
+            for name in ("clone", "scan", "build", "push"):
+                _skip_stage(db, stages[name], f"Rollback to {run.image_ref} — nothing to build")
+            final_image = run.image_ref
+            # Point an upload-based site back at the source of the restored
+            # version, so "read deployed source" and the next push start from it.
+            target = (
+                db.query(Deployment)
+                .filter(Deployment.site_id == site.id, Deployment.image_tag == run.image_ref)
+                .order_by(Deployment.version.desc())
+                .first()
             )
-            scan_result = await _run_scan_stage(
-                db, stages["scan"], scanner, scan_request
-            )
-            if not scan_result.success:
-                _fail_run(db, run, scan_result.error, site=site)
-                return {"status": "failed", "error": scan_result.error}
-
-            if scan_result.passed is False:
-                stages["scan"].status = "failed"
-                stages["scan"].error = "Scan found findings above threshold"
-                stages["scan"].metadata_ = {
-                    "findings_by_severity": scan_result.findings_by_severity,
-                    "total_findings": scan_result.total_findings,
-                }
+            if target and source_uploads.parse_ref(target.source_ref):
+                site.source_url = target.source_ref
                 db.commit()
-                _fail_run(db, run, "Scan failed — findings above threshold", site=site)
-                return {"status": "failed", "error": "Scan failed"}
         else:
-            # Skip scan stage
-            stages["scan"].status = "skipped"
-            stages["scan"].logs = "Scanning disabled or no source directory"
-            stages["scan"].finished_at = datetime.now(timezone.utc)
-            db.commit()
-
-        # ── Stage 3: Build ────────────────────────────────────────
-        build_result = await _run_stage(
-            db, stages["build"], driver.build, build_request, clone_dir
-        )
-        if not build_result.success:
-            _fail_run(db, run, build_result.error, site=site)
-            return {"status": "failed", "error": build_result.error}
-
-        image_tag = build_result.image_tag
-        if not image_tag:
-            _fail_run(db, run, "Build produced no image tag", site=site)
-            return {"status": "failed", "error": "No image tag"}
-
-        # ── Stage 4: Push ─────────────────────────────────────────
-        push_result = await _run_stage(
-            db, stages["push"], driver.push, build_request, image_tag
-        )
-        if not push_result.success:
-            _fail_run(db, run, push_result.error, site=site)
-            return {"status": "failed", "error": push_result.error}
-
-        # Use the registry-qualified tag if push succeeded
-        final_image = push_result.image_tag or image_tag
-        run.image_ref = final_image
-        db.commit()
+            final_image = await _build_image(db, run, site, stages, driver, build_request)
+            if final_image is None:
+                return {"status": "failed", "error": "Build failed"}
 
         # ── Stage 5: Deploy ───────────────────────────────────────
+        previous_deployment_id = site.current_deployment_id
         deploy_result = await _run_deploy_stage(
             db, stages["deploy"], site, workspace, tenant, final_image, run
         )
         if not deploy_result:
             _fail_run(db, run, "Deploy failed", site=site)
             return {"status": "failed", "error": "Deploy failed"}
+
+        if run.trigger == "rollback" and previous_deployment_id:
+            replaced = db.get(Deployment, previous_deployment_id)
+            if replaced and replaced.id != deploy_result.id:
+                replaced.status = "rolled_back"
 
         # Pipeline succeeded
         run.status = "succeeded"
@@ -251,13 +198,105 @@ async def run_pipeline(ctx: dict, pipeline_run_id: str) -> dict:
         return {"status": "failed", "error": str(e)}
 
     finally:
-        # Clean up clone directory
-        if clone_dir:
-            try:
-                shutil.rmtree(clone_dir, ignore_errors=True)
-            except Exception:
-                pass
+        # Clean up the working copy (git clone or extracted upload)
+        if build_request is not None and build_request.source_dir:
+            shutil.rmtree(build_request.source_dir, ignore_errors=True)
         db.close()
+
+
+async def _build_image(
+    db: Session,
+    run: PipelineRun,
+    site: Site,
+    stages: dict[str, PipelineStage],
+    driver,
+    build_request: BuildRequest,
+) -> str | None:
+    """Run clone -> scan -> build -> push. Returns the image to deploy, or None
+    after marking the run failed."""
+    # Uploaded source: extract the stored archive before the clone stage so
+    # every driver sees a ready working copy in build_request.source_dir.
+    if site.source_type == "upload":
+        upload_id = source_uploads.parse_ref(run.git_ref) or source_uploads.parse_ref(site.source_url)
+        upload = source_uploads.get(db, upload_id) if upload_id else None
+        if upload is None:
+            _fail_run(db, run, "No uploaded source found for this site — push source first", site=site)
+            return None
+        build_request.source_dir = source_uploads.extract_to_tempdir(upload.archive)
+        build_request.commit_sha = upload.digest
+        run.git_ref = upload.ref
+        run.commit_sha = upload.digest
+        db.commit()
+
+    # ── Stage 1: Clone ────────────────────────────────────────
+    clone_result = await _run_stage(db, stages["clone"], driver.clone, build_request)
+    if not clone_result.success:
+        _fail_run(db, run, clone_result.error, site=site)
+        return None
+    source_dir = build_request.source_dir
+
+    # Update commit SHA if we got it from clone
+    if build_request.commit_sha and not run.commit_sha:
+        run.commit_sha = build_request.commit_sha
+        db.commit()
+
+    # ── Stage 2: Scan (uses ScanDriver) ──────────────────────
+    if build_request.scan_enabled and source_dir:
+        scanner = get_scan_driver()  # Uses default (semgrep)
+        scan_request = ScanRequest(
+            site_id=str(site.id),
+            site_slug=site.slug,
+            source_dir=source_dir,
+            fail_on=build_request.scan_fail_on,
+            log_callback=build_request.log_callback,
+        )
+        scan_result = await _run_scan_stage(db, stages["scan"], scanner, scan_request)
+        if not scan_result.success:
+            _fail_run(db, run, scan_result.error, site=site)
+            return None
+
+        if scan_result.passed is False:
+            stages["scan"].status = "failed"
+            stages["scan"].error = "Scan found findings above threshold"
+            stages["scan"].metadata_ = {
+                "findings_by_severity": scan_result.findings_by_severity,
+                "total_findings": scan_result.total_findings,
+            }
+            db.commit()
+            _fail_run(db, run, "Scan failed — findings above threshold", site=site)
+            return None
+    else:
+        _skip_stage(db, stages["scan"], "Scanning disabled or no source directory")
+
+    # ── Stage 3: Build ────────────────────────────────────────
+    build_result = await _run_stage(db, stages["build"], driver.build, build_request, source_dir)
+    if not build_result.success:
+        _fail_run(db, run, build_result.error, site=site)
+        return None
+
+    image_tag = build_result.image_tag
+    if not image_tag:
+        _fail_run(db, run, "Build produced no image tag", site=site)
+        return None
+
+    # ── Stage 4: Push ─────────────────────────────────────────
+    push_result = await _run_stage(db, stages["push"], driver.push, build_request, image_tag)
+    if not push_result.success:
+        _fail_run(db, run, push_result.error, site=site)
+        return None
+
+    # Use the registry-qualified tag if push succeeded
+    final_image = push_result.image_tag or image_tag
+    run.image_ref = final_image
+    db.commit()
+    return final_image
+
+
+def _skip_stage(db: Session, stage: PipelineStage, reason: str) -> None:
+    stage.status = "skipped"
+    stage.logs = reason
+    stage.finished_at = datetime.now(timezone.utc)
+    db.commit()
 
 
 async def _run_stage(db: Session, stage: PipelineStage, func, *args) -> object:

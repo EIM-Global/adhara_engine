@@ -29,8 +29,13 @@ def _container_name(tenant_slug: str, workspace_slug: str, site_slug: str) -> st
     return f"ae-{tenant_slug}-{workspace_slug}-{site_slug}"
 
 
-async def deploy_site(db: Session, site_id: str) -> Deployment:
-    """Deploy a site: build/pull image, assign port, start container, create deployment record."""
+async def deploy_site(db: Session, site_id: str, *, reuse_current_image: bool = False) -> Deployment:
+    """Deploy a site: build/pull image, assign port, start container, create deployment record.
+
+    reuse_current_image=True redeploys the image of the live deployment instead
+    of rebuilding from source (used by restart, so env changes apply quickly and
+    upload-based sites, which only the pipeline can build, restart correctly).
+    """
     site = db.query(Site).filter(Site.id == site_id).first()
     if not site:
         raise ValueError("Site not found")
@@ -77,15 +82,23 @@ async def deploy_site(db: Session, site_id: str) -> Deployment:
     db.commit()
     db.refresh(deployment)
 
+    # Restart: reuse the image that is already running, if we know it.
+    current_image = None
+    if reuse_current_image and site.current_deployment_id:
+        current = db.get(Deployment, site.current_deployment_id)
+        current_image = current.image_tag if current else None
+
     # Build deploy config
     config = DeployConfig(
         site_id=str(site.id),
         site_slug=site.slug,
         tenant_slug=tenant.slug,
         workspace_slug=workspace.slug,
-        image_tag=site.source_url if site.source_type in ("docker_image", "docker_registry") else None,
-        source_type=site.source_type,
-        source_url=site.source_url,
+        image_tag=current_image or (
+            site.source_url if site.source_type in ("docker_image", "docker_registry") else None
+        ),
+        source_type="docker_image" if current_image else site.source_type,
+        source_url=current_image or site.source_url,
         dockerfile_path=site.dockerfile_path or "Dockerfile",
         build_command=site.build_command,
         container_port=site.container_port,
@@ -153,7 +166,37 @@ async def restart_site(db: Session, site_id: str) -> None:
     if not site:
         raise ValueError("Site not found")
 
-    await deploy_site(db, site_id)
+    await deploy_site(db, site_id, reuse_current_image=True)
+
+
+def site_container_name(db: Session, site: Site) -> str:
+    """Name of a site's container (ae-{tenant}-{workspace}-{site})."""
+    workspace = db.query(Workspace).filter(Workspace.id == site.workspace_id).first()
+    tenant = db.query(Tenant).filter(Tenant.id == site.tenant_id).first()
+    return _container_name(tenant.slug, workspace.slug, site.slug)
+
+
+def exec_in_container(
+    container_ref: str, argv: list[str], workdir: str | None = None, user: str | None = None
+) -> tuple[int, str]:
+    """Run argv in a running container (blocking). Returns (exit_code, output)."""
+    import docker
+    from docker.errors import NotFound
+
+    client = docker.from_env()
+    try:
+        container = client.containers.get(container_ref)
+    except NotFound:
+        raise ValueError("Site container not found — deploy the site first")
+    if container.status != "running":
+        raise ValueError(f"Site container is {container.status}, not running")
+    kwargs = {"demux": False}
+    if workdir:
+        kwargs["workdir"] = workdir
+    if user:
+        kwargs["user"] = user
+    result = container.exec_run(argv, **kwargs)
+    return result.exit_code, (result.output or b"").decode("utf-8", errors="replace")
 
 
 async def get_site_logs(db: Session, site_id: str, tail: int = 100):

@@ -33,20 +33,54 @@ from app.models.site import Site
 from app.models.workspace import Workspace
 
 
-def _flatten_token_scopes(token_scopes: list) -> set[Permission] | None:
-    """Extract Permission set from API token scopes (list of dicts or strings).
-    Returns None if wildcard '*' is present (meaning all permissions granted).
+def _token_scope_permissions(
+    token_scopes: list, resource_chain: list[tuple[str, uuid.UUID | None]]
+) -> set[Permission] | None:
+    """Permissions an API token's scopes grant for this resource.
+
+    A scope applies only when its resource is the requested resource or one
+    of its parents (site -> workspace -> tenant), so a token scoped to one
+    site cannot act on another. Platform scopes, resource_id "*", and plain
+    string scopes (legacy) apply everywhere.
+
+    Returns None when an applicable scope grants "*" (no restriction).
     """
-    flat_perms: list[str] = []
+    chain = {(rtype, str(rid)) for rtype, rid in resource_chain if rid is not None}
+    perms: set[Permission] = set()
     for scope in token_scopes:
-        if isinstance(scope, dict):
-            flat_perms.extend(scope.get("permissions", []))
-        elif isinstance(scope, str):
-            flat_perms.append(scope)
-    # Wildcard means all permissions — don't restrict
-    if "*" in flat_perms:
-        return None
-    return {Permission(s) for s in flat_perms if s in Permission._value2member_map_}
+        if isinstance(scope, str):
+            granted = [scope]
+        elif isinstance(scope, dict):
+            rtype = scope.get("resource_type")
+            rid = scope.get("resource_id")
+            applies = (
+                rtype in (None, "platform", "*")
+                or rid in (None, "", "*")
+                or (rtype, str(rid)) in chain
+            )
+            if not applies:
+                continue
+            granted = scope.get("permissions", [])
+        else:
+            continue
+        if "*" in granted:
+            return None
+        perms |= {Permission(p) for p in granted if p in Permission._value2member_map_}
+    return perms
+
+
+def _effective_permissions(
+    user: dict, role: str, resource_chain: list[tuple[str, uuid.UUID | None]]
+) -> set[Permission]:
+    """Role permissions, narrowed by API token scopes when the caller is a token."""
+    role_perms = ROLE_PERMISSIONS.get(role, set())
+    if user.get("token_type") == "api_token":
+        token_scopes = user.get("scopes") or []
+        if token_scopes:
+            scope_perms = _token_scope_permissions(token_scopes, resource_chain)
+            if scope_perms is not None:  # None = wildcard, no restriction
+                role_perms = role_perms & scope_perms
+    return role_perms
 
 
 async def authorize(
@@ -79,15 +113,8 @@ async def authorize(
         ):
             continue  # Expired, check next level
 
-        # Check if role grants the requested permission
-        role_perms = ROLE_PERMISSIONS.get(membership.role, set())
-        # For API tokens, intersect with token scopes
-        if user.get("token_type") == "api_token":
-            token_scopes = user.get("scopes") or []
-            if token_scopes:
-                scope_perms = _flatten_token_scopes(token_scopes)
-                if scope_perms is not None:  # None = wildcard, no restriction
-                    role_perms = role_perms & scope_perms
+        # Check if role grants the requested permission (narrowed by token scopes)
+        role_perms = _effective_permissions(user, membership.role, resource_chain)
         if permission in role_perms:
             return membership  # AUTHORIZED
 
@@ -116,14 +143,7 @@ async def authorize_any(
             timezone.utc
         ):
             continue
-        role_perms = ROLE_PERMISSIONS.get(membership.role, set())
-        # For API tokens, intersect with token scopes
-        if user.get("token_type") == "api_token":
-            token_scopes = user.get("scopes") or []
-            if token_scopes:
-                scope_perms = _flatten_token_scopes(token_scopes)
-                if scope_perms is not None:  # None = wildcard, no restriction
-                    role_perms = role_perms & scope_perms
+        role_perms = _effective_permissions(user, membership.role, resource_chain)
         if any(p in role_perms for p in permissions):
             return membership
 

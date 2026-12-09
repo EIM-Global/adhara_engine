@@ -2,7 +2,7 @@
 Permissions and role definitions for Adhara Engine RBAC.
 
 This module defines:
-  - Permission enum: 24 fine-grained permissions checked at endpoints
+  - Permission enum: 26 fine-grained permissions checked at endpoints
   - ROLE_PERMISSIONS: maps each of 10 roles to their granted permissions
   - Role hierarchy: platform > tenant > workspace > site
 
@@ -39,6 +39,7 @@ class Permission(str, Enum):
     WORKSPACE_UPDATE = "workspace:update"
     WORKSPACE_VIEW = "workspace:view"
     WORKSPACE_MANAGE_MEMBERS = "workspace:manage_members"
+    WORKSPACE_RUN_JOBS = "workspace:run_jobs"  # run one-off programs (jobs)
 
     # ── Site ─────────────────────────────────────────────────
     SITE_CREATE = "site:create"
@@ -54,6 +55,7 @@ class Permission(str, Enum):
     SITE_SERVICES = "site:services"
     SITE_GIT_CONFIG = "site:git_config"
     SITE_NOTIFICATIONS = "site:notifications"
+    SITE_EXEC = "site:exec"  # run a command inside the live container
 
     # ── Platform ─────────────────────────────────────────────
     PLATFORM_SETTINGS = "platform:settings"
@@ -101,6 +103,8 @@ ROLE_PERMISSIONS: dict[str, set[Permission]] = {
         Permission.SITE_GIT_CONFIG,
         Permission.SITE_NOTIFICATIONS,
         Permission.PLATFORM_DASHBOARD,
+        Permission.SITE_EXEC,
+        Permission.WORKSPACE_RUN_JOBS,
     },
     "tenant_admin": {
         Permission.TENANT_UPDATE,
@@ -125,6 +129,8 @@ ROLE_PERMISSIONS: dict[str, set[Permission]] = {
         Permission.SITE_GIT_CONFIG,
         Permission.SITE_NOTIFICATIONS,
         Permission.PLATFORM_DASHBOARD,
+        Permission.SITE_EXEC,
+        Permission.WORKSPACE_RUN_JOBS,
     },
     "tenant_member": {
         Permission.TENANT_VIEW,
@@ -152,6 +158,8 @@ ROLE_PERMISSIONS: dict[str, set[Permission]] = {
         Permission.SITE_GIT_CONFIG,
         Permission.SITE_NOTIFICATIONS,
         Permission.PLATFORM_DASHBOARD,
+        Permission.SITE_EXEC,
+        Permission.WORKSPACE_RUN_JOBS,
     },
     "workspace_deployer": {
         Permission.WORKSPACE_VIEW,
@@ -164,6 +172,7 @@ ROLE_PERMISSIONS: dict[str, set[Permission]] = {
         Permission.SITE_ENV,
         Permission.SITE_NOTIFICATIONS,
         Permission.PLATFORM_DASHBOARD,
+        Permission.WORKSPACE_RUN_JOBS,
     },
     "workspace_viewer": {
         Permission.WORKSPACE_VIEW,
@@ -185,6 +194,7 @@ ROLE_PERMISSIONS: dict[str, set[Permission]] = {
         Permission.SITE_SERVICES,
         Permission.SITE_GIT_CONFIG,
         Permission.SITE_NOTIFICATIONS,
+        Permission.SITE_EXEC,
     },
     "site_deployer": {
         Permission.SITE_VIEW,

@@ -16,7 +16,13 @@ import time
 import docker
 from docker.errors import BuildError, ImageNotFound
 
-from app.services.build_drivers.base import BuildDriver, BuildRequest, BuildResult
+from app.services.build_drivers.base import (
+    BuildDriver,
+    BuildRequest,
+    BuildResult,
+    local_registry_unreachable,
+    registry_skipped_result,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +46,8 @@ class LocalDockerBuilder(BuildDriver):
         try:
             if request.source_type == "git_repo":
                 clone_dir = tempfile.mkdtemp(prefix="ae-clone-")
+                # Hand the directory to the pipeline explicitly (it owns cleanup).
+                request.source_dir = clone_dir
 
                 # Build clone URL with credentials if provided
                 clone_url = request.source_url
@@ -372,6 +380,8 @@ class LocalDockerBuilder(BuildDriver):
                         line += f" {chunk['progress']}"
                     logs.append(line)
                 if "error" in chunk:
+                    if local_registry_unreachable(registry_url, chunk["error"]):
+                        return registry_skipped_result(image_tag, logs, start, "not reachable")
                     return BuildResult(
                         success=False,
                         error=chunk["error"],
@@ -401,6 +411,8 @@ class LocalDockerBuilder(BuildDriver):
             )
 
         except Exception as e:
+            if local_registry_unreachable(registry_url, str(e)):
+                return registry_skipped_result(image_tag, logs, start, "not reachable")
             return BuildResult(
                 success=False,
                 error=str(e),
