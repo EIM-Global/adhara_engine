@@ -8,6 +8,7 @@ Services:       LinkedService
 Monitoring:     HealthEvent, NotificationConfig
 AI/automation:  SourceUpload (pushed source archives), Job (run-once programs)
 Platform:       PlatformSetting (engine-wide settings set from the UI)
+Storage:        StorageConnection (volumes, host paths, S3/GCS buckets), SiteMount
 """
 
 from app.models.api_token import APIToken
@@ -22,10 +23,13 @@ from app.models.platform_setting import PlatformSetting
 from app.models.site import Site
 from app.models.source_upload import SourceUpload
 from app.models.registry_credential import RegistryCredential
+from app.models.storage import SiteMount, StorageConnection
 from app.models.tenant import Tenant
 from app.models.workspace import Workspace
 
 __all__ = [
+    "StorageConnection",
+    "SiteMount",
     "Tenant",
     "Workspace",
     "Site",

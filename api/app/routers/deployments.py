@@ -573,7 +573,8 @@ async def exec_in_site(
         "exec on site %s by %s (%s): %s",
         site.slug, user.get("sub"), user.get("token_name", "session"), argv,
     )
-    container_ref = site.active_container_id or container_manager.site_container_name(db, site)
+    # By name: it always points at the current container (restarts replace it)
+    container_ref = container_manager.site_container_name(db, site)
     try:
         result = await asyncio.wait_for(
             asyncio.to_thread(

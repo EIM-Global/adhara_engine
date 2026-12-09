@@ -49,6 +49,9 @@ services:
       # Release cleanup deletes old images from the engine registry with these
       - REGISTRY_USERNAME=${REGISTRY_USERNAME:-}
       - REGISTRY_PASSWORD=${REGISTRY_PASSWORD:-}
+      # Storage: host folders sites may mount, and the bucket volume plugin
+      - STORAGE_HOST_ROOTS=${STORAGE_HOST_ROOTS:-}
+      - STORAGE_RCLONE_PLUGIN=${STORAGE_RCLONE_PLUGIN:-rclone}
       - SITES_HTTPS=${SITES_HTTPS:-false}
       - ENGINE_PUBLIC_IP=${ENGINE_PUBLIC_IP:-}
       - DOCKER_HOST=tcp://docker-socket-proxy:2375
@@ -89,6 +92,9 @@ services:
       # Release cleanup deletes old images from the engine registry with these
       - REGISTRY_USERNAME=${REGISTRY_USERNAME:-}
       - REGISTRY_PASSWORD=${REGISTRY_PASSWORD:-}
+      # Storage: host folders sites may mount, and the bucket volume plugin
+      - STORAGE_HOST_ROOTS=${STORAGE_HOST_ROOTS:-}
+      - STORAGE_RCLONE_PLUGIN=${STORAGE_RCLONE_PLUGIN:-rclone}
       - SITES_HTTPS=${SITES_HTTPS:-false}
       - ENGINE_PUBLIC_IP=${ENGINE_PUBLIC_IP:-}
       - DOCKER_HOST=tcp://docker-socket-proxy:2375

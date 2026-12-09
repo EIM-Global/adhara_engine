@@ -1,5 +1,6 @@
 """Container Manager — orchestrates deployments through DeployTarget implementations."""
 
+import asyncio
 import logging
 from datetime import datetime, timezone
 
@@ -9,7 +10,7 @@ from app.models.deployment import Deployment
 from app.models.site import Site
 from app.models.workspace import Workspace
 from app.models.tenant import Tenant
-from app.services import registry_auth, releases
+from app.services import registry_auth, releases, storage
 from app.services.deploy_target import DeployConfig
 from app.services.local_deploy import LocalDeployTarget
 from app.services.port_manager import allocate_port
@@ -119,6 +120,17 @@ async def deploy_site(
             db, image_to_pull, tenant_id=site.tenant_id, workspace_id=site.workspace_id
         )
 
+    # Storage mounts (a misconfigured mount fails the deploy before anything stops)
+    try:
+        config.storage = storage.plan_for_site(db, site)
+    except storage.StorageError as e:
+        deployment.status = "failed"
+        deployment.deploy_logs = f"Storage: {e}"
+        site.status = "running" if site.current_deployment_id else "error"
+        db.commit()
+        logger.error(f"Site {site.slug} deploy failed: storage: {e}")
+        return deployment
+
     # Execute deployment
     target = _get_target(site.deploy_target)
     deployment.status = "deploying"
@@ -134,6 +146,7 @@ async def deploy_site(
         deployment.build_logs = result.logs
         site.status = "running"
         site.current_deployment_id = deployment.id
+        site.active_container_id = result.container_id
         logger.info(f"Site {site.slug} deployed successfully on port {result.host_port}")
     else:
         deployment.status = "failed"
@@ -173,6 +186,11 @@ async def remove_site_container(db: Session, site: Site) -> None:
         return
     target = _get_target(site.deploy_target)
     await target.remove(_container_name(tenant.slug, workspace.slug, site.slug))
+    # The site's bucket-mount volumes (its data stays in the bucket)
+    try:
+        await asyncio.to_thread(storage.cleanup_bucket_volumes, storage._docker(), str(site.id), set())
+    except Exception as e:
+        logger.warning("Could not remove storage volumes of site %s: %s", site.id, e)
 
 
 async def remove_containers_for(db: Session, *, workspace_id=None, tenant_id=None) -> None:

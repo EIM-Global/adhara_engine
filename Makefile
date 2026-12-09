@@ -10,7 +10,7 @@
         db-migrate db-seed db-reset \
         install cli-install status logs logs-api help \
         sites-status sites-down sites-up sites-restart \
-        token setup
+        token setup storage-plugin
 
 .DEFAULT_GOAL := help
 
@@ -250,6 +250,9 @@ setup: ## Connect this machine to the engine: tenant, workspace, AI token, Claud
 	@command -v adhara-engine >/dev/null 2>&1 || $(MAKE) install
 	@grep -q '^ADHARA_ENGINE_TOKEN=ae_' .env 2>/dev/null || $(MAKE) token
 	@PATH="$$HOME/.local/bin:$$PATH" adhara-engine setup --url http://$(_HOST) --admin-token-file .env $(ARGS)
+
+storage-plugin: ## Install the rclone volume plugin (mount S3 / GCS buckets into sites)
+	@./scripts/install-storage-plugin.sh
 
 # ── Monitoring ───────────────────────────────────────────────
 

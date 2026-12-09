@@ -27,6 +27,8 @@ class DeployConfig:
     registry_auth: dict | None = None
     # Seconds to wait for the new container to pass its health check (None = settings default).
     health_timeout: int | None = None
+    # Storage mounts, env vars and credential files (services.storage.StoragePlan)
+    storage: object | None = None
 
 
 @dataclass

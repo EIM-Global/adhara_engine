@@ -13,7 +13,7 @@ from docker.errors import ContainerError, ImageNotFound, NotFound
 
 from app.core import hostnames
 from app.core.config import settings
-from app.services import health_probe, registry_auth
+from app.services import health_probe, storage, registry_auth
 from app.services.deploy_target import DeployConfig, DeployResult, DeployTarget
 
 logger = logging.getLogger(__name__)
@@ -40,8 +40,9 @@ def _container_name(config: DeployConfig) -> str:
 
 
 def _build_runtime_env(config: DeployConfig) -> dict:
-    """Merge runtime env vars with Adhara Web connection vars."""
-    env = dict(config.runtime_env or {})
+    """Storage env vars, overridden by the site's own runtime env vars."""
+    env = dict(getattr(config.storage, "env", None) or {})
+    env.update(config.runtime_env or {})
     return env
 
 
@@ -116,7 +117,21 @@ class LocalDeployTarget(DeployTarget):
             image_tag = await self._resolve_image(config, build_logs)
         except Exception as e:
             logger.error(f"Deploy failed for {container_name}: {e}")
-            return DeployResult(success=False, error=str(e), logs="\n".join(build_logs))
+            return DeployResult(success=False, error=str(e), logs="\n".join(build_logs),
+                                restored_previous=await asyncio.to_thread(self._still_serving, container_name))
+
+        plan = config.storage
+        if plan is not None and not plan.empty:
+            # Volumes and folders first: if storage isn't usable the running site is untouched.
+            try:
+                await asyncio.to_thread(storage.prepare, self.client, plan, image_tag, build_logs.append)
+            except Exception as e:
+                logger.error(f"Deploy failed for {container_name}: storage: {e}")
+                return DeployResult(success=False, error=f"Storage could not be prepared: {e}",
+                                    logs="\n".join(build_logs),
+                                    restored_previous=await asyncio.to_thread(self._still_serving, container_name))
+            for note in plan.notes:
+                build_logs.append(f"Storage: {note}")
 
         try:
             previous = await asyncio.to_thread(self._set_aside_existing, container_name, build_logs.append)
@@ -141,15 +156,16 @@ class LocalDeployTarget(DeployTarget):
 
             # Both host port mapping (direct access) and Traefik labels (hostname routing)
             new = await asyncio.to_thread(
-                self.client.containers.run,
+                self._start_container,
                 image=image_tag,
                 name=container_name,
-                detach=True,
                 ports={f"{config.container_port}/tcp": config.host_port},
                 environment=env,
                 network=NETWORK_NAME,
                 labels=labels,
                 restart_policy={"Name": "unless-stopped"},
+                mounts=list(plan.mounts) if plan else [],
+                files=dict(plan.files) if plan else {},
             )
             build_logs.append(f"Container {container_name} started ({new.short_id}); waiting for it to be healthy")
             healthy, reason = await health_probe.wait_until_healthy(
@@ -176,6 +192,8 @@ class LocalDeployTarget(DeployTarget):
 
         if previous is not None:
             await asyncio.to_thread(self._discard, previous)
+        await asyncio.to_thread(storage.cleanup_bucket_volumes, self.client, config.site_id,
+                                set(plan.volume_names) if plan else set())
         logger.info(f"Container {container_name} started: {new.short_id}")
         return DeployResult(
             success=True,
@@ -187,6 +205,26 @@ class LocalDeployTarget(DeployTarget):
         )
 
     # ── switch-over helpers (blocking; run in a thread) ─────────────────
+
+    def _still_serving(self, container_name: str) -> bool:
+        """After a failure before the switch-over: is the current version still up?"""
+        try:
+            return self.client.containers.get(container_name).status == "running"
+        except Exception:
+            return False
+
+    def _start_container(self, *, files: dict, mounts: list, **kwargs):
+        """Create, copy credential files in, then start (files never touch an image or volume)."""
+        container = self.client.containers.create(detach=True, mounts=mounts or None, **kwargs)
+        try:
+            if files:
+                container.put_archive("/", storage.tar_files(files))
+            container.start()
+            container.reload()
+        except Exception:
+            container.remove(force=True)
+            raise
+        return container
 
     def _set_aside_existing(self, container_name: str, log) -> object | None:
         """Stop the running container and rename it out of the way. Returns it (or None)."""

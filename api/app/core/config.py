@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     registry_api_url: str = "http://registry:5000"
     registry_username: str = ""
     registry_password: str = ""
+    # Storage: host folders sites may bind-mount (comma-separated; empty = host
+    # paths disabled), and the rclone Docker volume plugin's alias for bucket mounts.
+    storage_host_roots: str = ""
+    storage_rclone_plugin: str = "rclone"
 
     # Public IP of the engine server (shown in A record DNS instructions)
     # Set this to the actual public IP once deployed

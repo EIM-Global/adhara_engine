@@ -24,7 +24,7 @@ from app.models.pipeline import PipelineRun, PipelineStage
 from app.models.site import Site
 from app.models.tenant import Tenant
 from app.models.workspace import Workspace
-from app.services import registry_auth, releases, retention, source_uploads
+from app.services import registry_auth, releases, retention, source_uploads, storage
 from app.services.build_drivers import get_build_driver
 from app.services.build_drivers.base import BuildRequest
 from app.services.scan_drivers import get_scan_driver
@@ -150,12 +150,12 @@ async def run_pipeline(ctx: dict, pipeline_run_id: str) -> dict:
         )
         if not deploy_result:
             if restored:
-                # The new version failed its health check and the previous one
-                # was put back: the site is still up on the release it had.
-                _fail_run(db, run, "Deploy failed; previous version restored")
+                # The new version didn't take (failed health check, storage, image) and
+                # the previous one is still serving: the site stays up on the release it had.
+                _fail_run(db, run, "Deploy failed; the previous version is still serving")
                 site.status = "running"
                 db.commit()
-                return {"status": "failed", "error": "New version unhealthy; previous version restored"}
+                return {"status": "failed", "error": "Deploy failed; the previous version is still serving"}
             _fail_run(db, run, "Deploy failed", site=site)
             return {"status": "failed", "error": "Deploy failed"}
 
@@ -541,6 +541,20 @@ async def _run_deploy_stage(
             health_check_path=cfg["health_check_path"],
             custom_domains=site.custom_domains or [],
         )
+
+        try:
+            config.storage = storage.plan_for_site(db, site)
+        except storage.StorageError as e:
+            # Nothing was stopped: the current version (if any) keeps serving.
+            deployment.status = "failed"
+            deployment.deploy_logs = f"Storage: {e}"
+            stage.status = "failed"
+            stage.error = f"Storage: {e}"
+            stage.logs = "\n".join(logs + [f"Storage: {e}"])
+            stage.finished_at = datetime.now(timezone.utc)
+            stage.duration_ms = int((time.monotonic() - start) * 1000)
+            db.commit()
+            return None, site.current_deployment_id is not None
 
         # Make sure the image is present (a rollback/redeploy target may have been
         # pruned); pull it with the stored registry login if not.
