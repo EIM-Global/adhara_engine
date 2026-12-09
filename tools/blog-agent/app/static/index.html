@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blog Agent</title>
+<meta name="theme-color" content="#07080c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23d6ac3a' d='M16 2l3.2 10.8L30 16l-10.8 3.2L16 30l-3.2-10.8L2 16l10.8-3.2z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="shell">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eddba0"/><stop offset=".55" stop-color="#d6ac3a"/><stop offset="1" stop-color="#876408"/></linearGradient></defs><path fill="url(#g)" d="M16 2l3.2 10.8L30 16l-10.8 3.2L16 30l-3.2-10.8L2 16l10.8-3.2z"/></svg>
+      <div><div class="brand-name">Blog Agent</div><div class="brand-sub">on Adhara Engine</div></div>
+    </div>
+    <button class="btn btn-primary btn-block" id="new-post">+ New post</button>
+    <nav class="nav">
+      <button class="nav-item active" data-view="chat">Writing</button>
+      <button class="nav-item" data-view="voices">Brand voices</button>
+      <button class="nav-item" data-view="writers">Writers</button>
+      <button class="nav-item" data-view="kb">Knowledge base</button>
+      <button class="nav-item" data-view="drafts">All drafts</button>
+    </nav>
+    <div class="section-label">Sessions</div>
+    <div class="sessions" id="sessions"></div>
+    <div class="sidebar-foot" id="mode"></div>
+  </aside>
+
+  <!-- Writing view: chat + draft -->
+  <main class="view" id="view-chat">
+    <section class="chat">
+      <header class="chat-head">
+        <div>
+          <h1 id="session-title">Start a post</h1>
+          <div class="chips" id="session-meta"></div>
+        </div>
+      </header>
+      <div class="messages" id="messages">
+        <div class="empty" id="welcome">
+          <div class="empty-star">✦</div>
+          <h2>Write on-brand posts with research built in</h2>
+          <p>Set up a <b>brand voice</b>, a <b>writer</b> and your <b>knowledge base</b>, then start a post with a brief.
+            The agent researches, drafts, and revises with you. Publish when it's ready.</p>
+          <button class="btn btn-primary" onclick="openNewPost()">Start a post</button>
+        </div>
+      </div>
+      <form class="composer" id="composer">
+        <textarea id="input" rows="1" placeholder="Ask for a draft, a new angle, a shorter intro…" disabled></textarea>
+        <button class="btn btn-primary" id="send" disabled>Send</button>
+      </form>
+    </section>
+    <section class="draft-pane" id="draft-pane">
+      <div class="draft-empty">Drafts appear here as the agent saves them.</div>
+    </section>
+  </main>
+
+  <main class="view hidden" id="view-voices"></main>
+  <main class="view hidden" id="view-writers"></main>
+  <main class="view hidden" id="view-kb"></main>
+  <main class="view hidden" id="view-drafts"></main>
+</div>
+
+<!-- New post dialog -->
+<dialog id="new-dialog" class="dialog">
+  <form method="dialog" id="new-form">
+    <h2>New post</h2>
+    <p class="muted">The brief becomes part of the writer's instructions for this session.</p>
+    <label class="field"><span>Topic</span><input name="topic" required placeholder="e.g. Why one-click rollbacks matter"></label>
+    <div class="grid2">
+      <label class="field"><span>Brand voice</span><select name="brand_voice" id="sel-voice"></select></label>
+      <label class="field"><span>Writer</span><select name="writer" id="sel-writer"></select></label>
+    </div>
+    <label class="field"><span>Angle</span><input name="angle" placeholder="The point of view or hook"></label>
+    <div class="grid2">
+      <label class="field"><span>Audience</span><input name="audience" placeholder="Who is this for?"></label>
+      <label class="field"><span>Target length</span><input name="length" placeholder="~1,000 words"></label>
+    </div>
+    <div class="grid2">
+      <label class="field"><span>Keywords</span><input name="keywords" placeholder="comma separated"></label>
+      <label class="field"><span>Call to action</span><input name="cta"></label>
+    </div>
+    <label class="field"><span>Notes</span><textarea name="notes" rows="2" placeholder="Anything else the writer should know"></textarea></label>
+    <div class="toggles">
+      <label class="toggle"><input type="checkbox" name="web_research" checked> Web research</label>
+      <label class="toggle"><input type="checkbox" name="auto_publish"> Let the agent publish when I approve</label>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn btn-primary" value="ok">Create &amp; write</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
