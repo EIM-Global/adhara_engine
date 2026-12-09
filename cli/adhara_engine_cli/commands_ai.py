@@ -24,6 +24,7 @@ from adhara_engine_cli.output import (
     print_success, print_table,
 )
 from adhara_engine_cli.packing import tar_directory
+from adhara_engine_cli.resolve import resolve_tenant
 
 RUNTIME_HELP = "Generate a Dockerfile if none is present: python | node | static | shell"
 PASSTHROUGH = {"allow_extra_args": True, "ignore_unknown_options": True}
@@ -45,6 +46,7 @@ TOKEN_PRESETS = {
 
 
 def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
+             registry_app: typer.Typer,
              get_client: Callable[[], EngineClient], handle: Callable) -> Callable:
 
     def progress(msg: str) -> None:
@@ -253,7 +255,9 @@ def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
     def app_up(
         workspace: str = typer.Argument(..., help="tenant/workspace or workspace UUID"),
         slug: str = typer.Argument(..., help="App slug (lowercase, dashes)"),
-        directory: Path = typer.Argument(Path("."), help="Directory with the program"),
+        directory: Optional[Path] = typer.Argument(None, help="Directory with the program (default: .)"),
+        image: Optional[str] = typer.Option(None, "--image", "-i",
+                                            help="Deploy a registry image instead of a directory"),
         runtime: Optional[str] = typer.Option(None, "--runtime", "-r", help=RUNTIME_HELP),
         start: Optional[str] = typer.Option(None, "--start", "-s", help="Start command"),
         port: int = typer.Option(8080, "--port", "-p", help="Port the program listens on ($PORT)"),
@@ -263,17 +267,31 @@ def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
         wait: bool = typer.Option(True, "--wait/--no-wait"),
         timeout: int = typer.Option(900, "--timeout"),
     ):
-        """Deploy DIRECTORY as WORKSPACE/SLUG, creating the site if needed."""
+        """Deploy DIRECTORY (or --image) as WORKSPACE/SLUG, creating the site if needed.
+
+        \b
+        adhara-engine app up acme/tools hello ./hello -r python
+        adhara-engine app up acme/tools grafana -i grafana/grafana:11.2.0 -p 3000 --health /api/health
+        Private images need a login first: adhara-engine registry login HOST -w acme/tools
+        """
         def _run():
+            if image and directory:
+                print_error("Give a directory or --image, not both")
+            if image and (runtime or start):
+                print_error("--runtime/--start apply to directories, not --image")
             c = get_client()
             ws = agent_ops.workspace_ref(c, workspace)
-            files = agent_ops.files_from_dir(directory)
-            progress(f"Uploading {len(files)} files as {slug}...")
-            res = c.upsert_app(ws["id"], slug, files, runtime=runtime, start_command=start,
+            files = None
+            if image:
+                progress(f"Deploying image {image} as {slug}...")
+            else:
+                files = agent_ops.files_from_dir(directory or Path("."))
+                progress(f"Uploading {len(files)} files as {slug}...")
+            res = c.upsert_app(ws["id"], slug, files, image=image, runtime=runtime, start_command=start,
                                container_port=port, health_check_path=health,
                                env=agent_ops.split_env(env) or None, name=name)
             verb = "Created" if res.get("created") else "Updated"
-            progress(f"{verb} {slug} (site {res['site_id']}, host port {res.get('host_port')})")
+            progress(f"{verb} {slug} (site {res['site_id']})")
             if not (wait and res.get("pipeline_run_id")):
                 print_detail(res, f"App {slug}")
                 return
@@ -283,6 +301,67 @@ def register(app: typer.Typer, site_app: typer.Typer, pipeline_app: typer.Typer,
             host_port = c.get_site(res["site_id"]).get("host_port")
             if host_port and not is_json_mode():
                 console.print(f"  [bold green]Port:[/bold green] http://localhost:{host_port}")
+        handle(_run)
+
+    # ── registry logins ──────────────────────────────────────────────────
+
+    def _cred_scope(c: EngineClient, workspace: str | None, tenant: str | None) -> dict:
+        if bool(workspace) == bool(tenant):
+            print_error("Give --workspace T/W (this workspace) or --tenant T (all its workspaces)")
+        if workspace:
+            return {"workspace_id": str(agent_ops.workspace_ref(c, workspace)["id"])}
+        t = tenant if agent_ops._is_uuid(tenant) else resolve_tenant(c, tenant)["id"]
+        return {"tenant_id": str(t)}
+
+    @registry_app.command("login")
+    def registry_login(
+        registry: str = typer.Argument(..., help="Registry host: docker.io, ghcr.io, registry.example.com:5000"),
+        username: str = typer.Option(..., "--username", "-u", help="GCP JSON key: _json_key; ECR: AWS"),
+        password: Optional[str] = typer.Option(None, "--password", "-p",
+                                               help="Password/token (prefer --password-stdin)"),
+        password_stdin: bool = typer.Option(False, "--password-stdin", help="Read the password from stdin"),
+        workspace: Optional[str] = typer.Option(None, "--workspace", "-w", help="tenant/workspace"),
+        tenant: Optional[str] = typer.Option(None, "--tenant", help="Tenant slug (shared by all workspaces)"),
+        verify: bool = typer.Option(True, "--verify/--no-verify", help="Test the login first"),
+    ):
+        """Store a registry login so the engine can pull private images."""
+        def _run():
+            secret = password
+            if password_stdin:
+                secret = sys.stdin.read().strip()
+            if not secret:
+                secret = typer.prompt("Password/token", hide_input=True)
+            c = get_client()
+            res = c.set_registry_credential(registry, username, secret, verify=verify,
+                                            **_cred_scope(c, workspace, tenant))
+            print_success(f"Stored {res['registry']} login for {res['username']} ({res['scope']} scope)")
+        handle(_run)
+
+    @registry_app.command("logins")
+    def registry_logins(
+        workspace: Optional[str] = typer.Option(None, "--workspace", "-w", help="tenant/workspace"),
+        tenant: Optional[str] = typer.Option(None, "--tenant", help="Tenant slug"),
+    ):
+        """List stored registry logins (passwords are never shown)."""
+        def _run():
+            c = get_client()
+            print_table([("registry", "Registry"), ("username", "Username"), ("scope", "Scope"),
+                         ("updated_at", "Updated")],
+                        c.list_registry_credentials(**_cred_scope(c, workspace, tenant)),
+                        "Registry logins")
+        handle(_run)
+
+    @registry_app.command("logout")
+    def registry_logout(
+        registry: str = typer.Argument(...),
+        workspace: Optional[str] = typer.Option(None, "--workspace", "-w"),
+        tenant: Optional[str] = typer.Option(None, "--tenant"),
+    ):
+        """Remove a stored registry login."""
+        def _run():
+            c = get_client()
+            c.delete_registry_credential(registry, **_cred_scope(c, workspace, tenant))
+            print_success(f"Removed {registry} login")
         handle(_run)
 
     # ── run (one-off programs) ───────────────────────────────────────────

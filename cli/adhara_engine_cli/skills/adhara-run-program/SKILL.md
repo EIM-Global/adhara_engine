@@ -31,7 +31,9 @@ run_program {"workspace": "acme/tools", "image": "alpine:3.20", "command": "echo
 ```bash
 adhara-engine run acme/tools -i alpine:3.20 -- sh -c 'echo hi && uname -a'
 ```
-A string command runs with `sh -c`; a list is exec'd directly.
+A string command runs with `sh -c`; a list is exec'd directly. Private images use the
+workspace's stored registry logins (`list_registry_logins`). An image already present on
+the engine is used as-is (not re-pulled); use a new tag or digest to force a fresh pull.
 
 ## Limits and options
 

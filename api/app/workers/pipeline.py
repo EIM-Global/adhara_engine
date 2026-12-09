@@ -8,6 +8,7 @@ On success, creates a Deployment record and triggers blue-green deploy.
 On failure, records the error and stops the pipeline.
 """
 
+import asyncio
 import logging
 import os
 import re
@@ -23,7 +24,7 @@ from app.models.pipeline import PipelineRun, PipelineStage
 from app.models.site import Site
 from app.models.tenant import Tenant
 from app.models.workspace import Workspace
-from app.services import source_uploads
+from app.services import registry_auth, source_uploads
 from app.services.build_drivers import get_build_driver
 from app.services.build_drivers.base import BuildRequest
 from app.services.scan_drivers import get_scan_driver
@@ -214,6 +215,9 @@ async def _build_image(
 ) -> str | None:
     """Run clone -> scan -> build -> push. Returns the image to deploy, or None
     after marking the run failed."""
+    if site.source_type in IMAGE_SOURCES:
+        return await _pull_site_image(db, run, site, stages, build_request)
+
     # Uploaded source: extract the stored archive before the clone stage so
     # every driver sees a ready working copy in build_request.source_dir.
     if site.source_type == "upload":
@@ -290,6 +294,72 @@ async def _build_image(
     run.image_ref = final_image
     db.commit()
     return final_image
+
+
+IMAGE_SOURCES = ("docker_image", "docker_registry")
+
+
+def _docker_client():
+    import docker
+
+    return docker.from_env()
+
+
+async def _pull_site_image(
+    db: Session,
+    run: PipelineRun,
+    site: Site,
+    stages: dict[str, PipelineStage],
+    build_request: BuildRequest,
+) -> str | None:
+    """Image sites: no clone/scan/build — pull the image (with the workspace's or
+    tenant's registry login) and deploy it pinned to its digest.
+
+    docker_registry always pulls, so mutable tags like :latest pick up new
+    pushes on every deploy; docker_image pulls only when the image is missing
+    from the local daemon.
+    """
+    from app.services.build_drivers.base import BuildResult
+
+    for name in ("clone", "scan"):
+        _skip_stage(db, stages[name], f"Image source ({site.source_url}) — nothing to {name}")
+
+    async def pull(_request: BuildRequest) -> BuildResult:
+        start = time.monotonic()
+        logs: list[str] = []
+
+        def log(line: str) -> None:
+            logs.append(line)
+            if build_request.log_callback:
+                build_request.log_callback("build", line)
+
+        try:
+            image_ref = registry_auth.validate_image_ref(site.source_url or "")
+            auth = registry_auth.auth_for_image(
+                db, image_ref, tenant_id=site.tenant_id, workspace_id=site.workspace_id
+            )
+            pinned = await asyncio.to_thread(
+                registry_auth.ensure_image, _docker_client(), image_ref, auth,
+                always_pull=site.source_type == "docker_registry", log=log,
+            )
+        except (ValueError, registry_auth.RegistryError) as e:
+            return BuildResult(success=False, error=str(e), build_logs="\n".join(logs),
+                               build_duration_ms=int((time.monotonic() - start) * 1000))
+        return BuildResult(success=True, image_tag=pinned, build_logs="\n".join(logs),
+                           build_duration_ms=int((time.monotonic() - start) * 1000))
+
+    result = await _run_stage(db, stages["build"], pull, build_request)
+    if not result.success:
+        _fail_run(db, run, result.error, site=site)
+        return None
+    _skip_stage(db, stages["push"], "Image already lives in a registry — not mirrored")
+
+    image = result.image_tag
+    run.image_ref = image
+    if "@sha256:" in image:
+        run.commit_sha = image.split("@", 1)[1][:64]
+    db.commit()
+    return image
 
 
 def _skip_stage(db: Session, stage: PipelineStage, reason: str) -> None:
@@ -458,6 +528,20 @@ async def _run_deploy_stage(
             health_check_path=site.health_check_path,
             custom_domains=site.custom_domains or [],
         )
+
+        # Make sure the image is present (a rollback/redeploy target may have been
+        # pruned); pull it with the stored registry login if not.
+        try:
+            await asyncio.to_thread(
+                registry_auth.ensure_image, target.client, image_tag,
+                registry_auth.auth_for_image(db, image_tag, tenant_id=site.tenant_id,
+                                             workspace_id=site.workspace_id),
+                log=logs.append,
+            )
+        except registry_auth.RegistryError as e:
+            deployment.status = "failed"
+            deployment.deploy_logs = str(e)
+            raise RuntimeError(str(e)) from e
 
         result = await target.deploy(config)
 

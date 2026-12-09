@@ -19,6 +19,7 @@ from app.models.notification_config import NotificationConfig
 from app.models.pipeline import PipelineRun, PipelineStage
 from app.models.site import Site
 from app.models.source_upload import SourceUpload
+from app.models.registry_credential import RegistryCredential
 from app.models.tenant import Tenant
 from app.models.workspace import Workspace
 

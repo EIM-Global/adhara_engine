@@ -17,11 +17,11 @@ import time
 from datetime import datetime, timezone
 
 import docker
-from docker.errors import ImageNotFound, NotFound
+from docker.errors import NotFound
 
 from app.core.database import SessionLocal
 from app.models.job import JOB_TERMINAL_STATUSES, Job
-from app.services import source_uploads
+from app.services import registry_auth, source_uploads
 
 logger = logging.getLogger(__name__)
 
@@ -96,16 +96,22 @@ async def run_job(ctx: dict, job_id: str) -> dict:
             job.build_logs = _tail(build_log, 256 * 1024)
             image = built_tag
         else:
-            image = job.image
+            pull_log: list[str] = []
             try:
-                await asyncio.to_thread(client.images.get, image)
-            except ImageNotFound:
-                try:
-                    await asyncio.to_thread(client.images.pull, image)
-                except Exception as e:
-                    _finish(db, job, "failed", error=f"Could not pull image {image}: {e}")
-                    return {"status": "failed"}
+                image = registry_auth.validate_image_ref(job.image)
+                auth = registry_auth.auth_for_image(
+                    db, image, tenant_id=job.tenant_id, workspace_id=job.workspace_id
+                )
+                image = await asyncio.to_thread(
+                    registry_auth.ensure_image, client, image, auth, log=pull_log.append
+                )
+            except (ValueError, registry_auth.RegistryError) as e:
+                job.build_logs = "\n".join(pull_log)
+                _finish(db, job, "failed", error=str(e))
+                return {"status": "failed"}
+            job.build_logs = "\n".join(pull_log)
         job.image_ref = image
+        db.commit()  # keep image_ref/build_logs; the refresh below re-reads the row
 
         db.refresh(job)
         if job.status == "cancelled":

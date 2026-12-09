@@ -48,7 +48,31 @@ fix and redeploy. Then verify it responds: `exec_in_site` with a request to
 `python -c "import urllib.request,os;print(urllib.request.urlopen('http://localhost:'+os.environ['PORT']).read())"`)
 or `get_logs`.
 
+## Or: deploy an existing image
+
+When the tool is already published as a container image, skip the files:
+
+```json
+deploy_app {"workspace": "acme/tools", "slug": "metabase-2", "image": "metabase/metabase:v0.50.0",
+  "container_port": 3000, "health_check_path": "/api/health", "env": {"MB_DB_TYPE": "h2"}}
+```
+```bash
+adhara-engine app up acme/tools metabase-2 -i metabase/metabase:v0.50.0 -p 3000 --health /api/health
+```
+
+- `container_port` must match what the image listens on (check its docs; it is not
+  always 8080). The engine also sets `$PORT` to it.
+- Each deploy re-pulls the tag; `deploy_site` on the site picks up a new push to the same
+  tag. Deployments record the digest, so `rollback_site` returns to the exact image.
+- Private image? Check `list_registry_logins` for the registry host (`ghcr.io`,
+  `docker.io`, ...). If missing, the build stage fails with "add a login"; ask the user to
+  run `adhara-engine registry login HOST -u USER --password-stdin -w T/W` (or give you a
+  read-only token for `set_registry_login`).
+
 ## 3. Change a running app
+
+For image-based sites: deploy a new image tag with `deploy_app` (same slug, new
+`image`), or `deploy_site` to re-pull the current tag. For file-based sites:
 
 1. `read_source` (CLI: `site source T/W/S -o ./dir`) to get the current files.
 2. Edit them.

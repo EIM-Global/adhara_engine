@@ -266,7 +266,7 @@ Unknown or invisible paths return 404.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `PUT` | `/workspaces/{ws_id}/apps/{slug}` | Create-or-update a site from files and deploy — one call |
+| `PUT` | `/workspaces/{ws_id}/apps/{slug}` | Create-or-update a site from files **or an image** and deploy — one call |
 | `POST` | `/sites/{site_id}/source/files` | Replace a site's source with JSON files (+ deploy) |
 | `POST` | `/sites/{site_id}/source` | Same, multipart `archive` (tar / tar.gz / zip) |
 | `GET` | `/sites/{site_id}/source` | List stored uploads (last 10 kept) |
@@ -289,10 +289,45 @@ PUT /api/v1/workspaces/{ws_id}/apps/hello
 → {"site_id", "created", "pipeline_run_id", "hostname", "host_port", "upload": {...}}
 ```
 
+To run an existing image instead, send `{"image": "ghcr.io/org/app:1.2", "container_port": 3000}`
+in place of `files`/`runtime`/`start_command`; the site becomes `docker_registry`.
+
 Each push replaces the whole source. If the upload has no Dockerfile and no `runtime` is
 given, the engine reuses the Dockerfile it generated for the previous upload, so an
 "edit one file and push again" loop needs no extra fields. Limits (env-configurable):
 25 MB packed, 200 MB unpacked, 5000 files; symlinks and `..` paths are rejected.
+
+### Container registries (private images)
+
+Sites with `source_type` `docker_registry` (pulled on every deploy, so `:latest` picks up
+new pushes) or `docker_image` (pulled only if missing locally), rollbacks, restarts and
+jobs all pull through stored registry logins. Each pulled image is recorded by digest
+(`repo@sha256:...`), so a rollback redeploys exactly what ran — even if the tag moved
+or the local copy was pruned. Registry images are not mirrored into the engine's own
+registry.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `PUT` | `/workspaces/{ws_id}/registry-credentials` | Add/replace a login for one workspace (`workspace:update`) |
+| `GET` | `/workspaces/{ws_id}/registry-credentials` | Logins that apply (own + inherited tenant-wide) |
+| `DELETE` | `/workspaces/{ws_id}/registry-credentials/{host}` | Remove |
+| `PUT`/`GET`/`DELETE` | `/tenants/{tenant_id}/registry-credentials[/{host}]` | Same, shared by all workspaces (`tenant:update`) |
+
+```json
+PUT /api/v1/workspaces/{ws_id}/registry-credentials
+{"registry": "ghcr.io", "username": "my-bot", "password": "<read-only token>", "verify": true}
+```
+
+`verify` performs a `docker login` first and rejects bad credentials (422). The
+password is encrypted with `ENGINE_SECRET_KEY` and never returned. A workspace login
+wins over a tenant-wide one for the same host. Hosts: `docker.io` (Docker Hub; aliases
+like `index.docker.io` are normalized), `ghcr.io`, `registry.gitlab.com`,
+`<account>.dkr.ecr.<region>.amazonaws.com` (username `AWS`, password from
+`aws ecr get-login-password` — expires after 12h), `<region>-docker.pkg.dev` (username
+`_json_key`, password = service-account JSON), or any self-hosted `host:port`.
+
+A pull without a matching login fails the build stage with a message naming the
+`registry login` command to run.
 
 ### Rollback
 
@@ -345,7 +380,8 @@ adhara-engine mcp --read-only          # only tools that change nothing
 
 MCP tools: `engine_overview`, `list_sites`, `get_site`, `get_logs`, `get_pipeline`,
 `read_source`, `get_env` (values masked unless `reveal`), `get_job`, `list_jobs`,
-`deploy_app`, `push_source`, `create_site`, `deploy_site`, `rollback_site`, `restart_site`,
+`list_registry_logins`, `deploy_app` (files or image), `push_source`, `set_registry_login`,
+`remove_registry_login`, `create_site`, `deploy_site`, `rollback_site`, `restart_site`,
 `stop_site`, `set_env`, `exec_in_site`, `run_program`, `cancel_job`.
 
 CLI equivalents (all accept `tenant/workspace/site` or UUIDs, wait for pipelines and exit
@@ -353,6 +389,9 @@ non-zero on failure; add `--json` for machine-readable output):
 
 ```bash
 adhara-engine app up acme/tools hello ./hello -r python -s "python app.py" -e KEY=V
+adhara-engine app up acme/tools grafana -i grafana/grafana:11.2.0 -p 3000 --health /api/health
+echo "$TOKEN" | adhara-engine registry login ghcr.io -u my-bot --password-stdin -w acme/tools
+adhara-engine registry logins -w acme/tools          # or --tenant acme for all workspaces
 adhara-engine site push acme/tools/hello ./hello          # new version from a directory
 adhara-engine site source acme/tools/hello -o ./hello     # download current source
 adhara-engine site rollback acme/tools/hello [--version 3]

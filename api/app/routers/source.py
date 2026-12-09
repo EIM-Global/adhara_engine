@@ -35,7 +35,7 @@ from app.schemas.source import (
     SourcePushResponse,
     SourceUploadResponse,
 )
-from app.services import pipeline_queue, source_uploads
+from app.services import pipeline_queue, registry_auth, source_uploads
 from app.services.source_uploads import UploadError
 
 router = APIRouter(tags=["source"])
@@ -257,7 +257,8 @@ async def upsert_app(
             tenant_id=workspace.tenant_id,
             name=body.name or slug,
             slug=slug,
-            source_type="upload",
+            source_type="docker_registry" if body.image else "upload",
+            source_url=body.image,
             container_port=body.container_port,
             health_check_path=body.health_check_path,
             dockerfile_path="Dockerfile",
@@ -266,6 +267,14 @@ async def upsert_app(
         )
         db.add(site)
         db.flush()
+    elif body.image:
+        await authorize(user, Permission.SITE_DEPLOY, "site", site.id, db)
+        if site.source_type != "docker_registry" or site.source_url != body.image:
+            await authorize(user, Permission.SITE_UPDATE, "site", site.id, db)
+        if body.name:
+            site.name = body.name
+        site.container_port = body.container_port
+        site.health_check_path = body.health_check_path
     else:
         await _authorize_push(user, site.id, site, db)
         if body.name:
@@ -277,6 +286,27 @@ async def upsert_app(
         await authorize(user, Permission.SITE_ENV, "site", site.id, db)
         site.runtime_env = {**(site.runtime_env or {}), **body.env}
 
+    tenant_slug = workspace.tenant.slug
+    hostname = f"{site.slug}.{workspace.slug}.{tenant_slug}.localhost"
+
+    if body.image:
+        try:
+            image = registry_auth.validate_image_ref(body.image)
+        except ValueError as e:
+            db.rollback()
+            raise HTTPException(status_code=422, detail=str(e))
+        site.source_type = "docker_registry"
+        site.source_url = image
+        db.commit()
+        run_id = None
+        if body.deploy:
+            run = await pipeline_queue.start_pipeline(db, site, user, git_ref=f"image:{image}")
+            run_id = run.id
+        return AppUpsertResponse(
+            site_id=site.id, slug=site.slug, created=created, source_type="docker_registry",
+            image=image, pipeline_run_id=run_id, hostname=hostname, host_port=site.host_port,
+        )
+
     try:
         files = source_uploads.files_from_json([f.model_dump() for f in body.files])
     except UploadError as e:
@@ -286,7 +316,6 @@ async def upsert_app(
     upload, generated, run_id = await _accept(
         db, site, user, files, runtime=body.runtime, start_command=body.start_command, deploy=body.deploy
     )
-    tenant_slug = workspace.tenant.slug
     return AppUpsertResponse(
         site_id=site.id,
         slug=site.slug,
@@ -294,6 +323,6 @@ async def upsert_app(
         upload=SourceUploadResponse.model_validate(upload),
         dockerfile_generated=generated,
         pipeline_run_id=run_id,
-        hostname=f"{site.slug}.{workspace.slug}.{tenant_slug}.localhost",
+        hostname=hostname,
         host_port=site.host_port,
     )

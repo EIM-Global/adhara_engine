@@ -9,6 +9,7 @@ from app.models.deployment import Deployment
 from app.models.site import Site
 from app.models.workspace import Workspace
 from app.models.tenant import Tenant
+from app.services import registry_auth
 from app.services.deploy_target import DeployConfig
 from app.services.local_deploy import LocalDeployTarget
 from app.services.port_manager import allocate_port
@@ -108,6 +109,11 @@ async def deploy_site(db: Session, site_id: str, *, reuse_current_image: bool = 
         health_check_path=site.health_check_path,
         custom_domains=site.custom_domains or [],
     )
+    image_to_pull = config.source_url if config.source_type in ("docker_image", "docker_registry") else None
+    if image_to_pull:
+        config.registry_auth = registry_auth.auth_for_image(
+            db, image_to_pull, tenant_id=site.tenant_id, workspace_id=site.workspace_id
+        )
 
     # Execute deployment
     target = _get_target(site.deploy_target)

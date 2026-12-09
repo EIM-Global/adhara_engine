@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Runtime = Literal["python", "node", "static", "shell"]
 
@@ -60,10 +60,13 @@ class SourceFilesResponse(BaseModel):
 
 
 class AppUpsert(BaseModel):
-    """Create or update a site from files and deploy it — one call."""
+    """Create or update a site from files or a registry image and deploy it — one call."""
 
     name: str | None = Field(None, description="Display name (defaults to the slug)")
-    files: list[SourceFileIn] = Field(..., min_length=1)
+    files: list[SourceFileIn] | None = Field(None, min_length=1, description="Source to build")
+    image: str | None = Field(
+        None, description="Registry image to run instead, e.g. ghcr.io/org/app:1.2 (pulled on every deploy)"
+    )
     runtime: Runtime | None = None
     start_command: str | None = None
     container_port: int = Field(8080, description="Port the program listens on ($PORT is set to it)")
@@ -71,13 +74,23 @@ class AppUpsert(BaseModel):
     env: dict[str, str] | None = Field(None, description="Runtime env vars to set (merged)")
     deploy: bool = True
 
+    @model_validator(mode="after")
+    def _one_source(self):
+        if bool(self.files) == bool(self.image):
+            raise ValueError("Give exactly one of files or image")
+        if self.image and (self.runtime or self.start_command):
+            raise ValueError("runtime/start_command apply to files, not image")
+        return self
+
 
 class AppUpsertResponse(BaseModel):
     site_id: uuid.UUID
     slug: str
     created: bool
-    upload: SourceUploadResponse
-    dockerfile_generated: bool
+    source_type: str = "upload"
+    image: str | None = None
+    upload: SourceUploadResponse | None = None
+    dockerfile_generated: bool = False
     pipeline_run_id: uuid.UUID | None = None
     hostname: str
     host_port: int | None

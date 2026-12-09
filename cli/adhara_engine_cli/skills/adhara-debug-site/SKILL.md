@@ -17,6 +17,9 @@ and tell the user before restarting, rolling back or redeploying production.
   and its log tail:
   - **clone**: bad git URL/branch or private repo without access.
   - **build**: Dockerfile/dependency error — read the log tail; fix source and redeploy.
+    For image sites the build stage is the pull: "pull access denied / unauthorized" →
+    missing or wrong registry login (`list_registry_logins`); "not found / manifest
+    unknown" → wrong image name or tag.
   - **push**: registry problem (engine-side; report it).
   - **deploy**: container failed to start or never became healthy — go to step 2.
 - `get_logs` (CLI: `site logs T/W/S -n 300`): crashes, stack traces, "address already in

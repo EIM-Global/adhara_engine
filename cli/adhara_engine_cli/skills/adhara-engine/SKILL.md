@@ -36,6 +36,8 @@ References: sites are `tenant/workspace/site` or a UUID; workspaces are
 |---|---|---|
 | Rebuild from configured source (git/upload/image) | `deploy_site` | `site deploy T/W/S` |
 | Ship new code from files/directory | `deploy_app` / `push_source` | `app up T/W SLUG DIR` / `site push T/W/S DIR` |
+| Run a registry image (another tool instance) | `deploy_app` with `image` | `app up T/W SLUG -i IMAGE -p PORT` |
+| Private registry login | `list_registry_logins` / `set_registry_login` | `registry logins -w T/W` / `registry login HOST -u USER --password-stdin -w T/W` |
 | Restart current image (no rebuild) | `restart_site` | `site restart T/W/S` |
 | Undo a bad release | `rollback_site` | `site rollback T/W/S [--version N]` |
 | Set env vars | `set_env` (restarts) | `env set T/W/S KEY VALUE` then `site restart` |
@@ -52,6 +54,10 @@ MCP tools return a stage-by-stage summary with the failing stage's log tail.
 - **Confirm before destructive or outward-facing actions** the user did not ask for:
   stopping or deleting sites, rolling back production, revealing secret values
   (`get_env` with `reveal`), creating tokens.
+- Registry credentials: only store ones the user gave you for that purpose (ideally a
+  read-only pull token), never repeat them back, and prefer that the user runs
+  `adhara-engine registry login` themselves. The `agent` token preset can use stored
+  logins but not create them (that needs `workspace:update`).
 - Never put secrets in uploaded files; use `set_env`. Directory uploads already skip
   `.env*`, keys and `.git`.
 - `exec_in_site` changes are lost on the next deploy — fix the source for anything permanent.

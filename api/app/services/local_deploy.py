@@ -11,6 +11,7 @@ from typing import AsyncIterator
 import docker
 from docker.errors import ContainerError, ImageNotFound, NotFound
 
+from app.services import registry_auth
 from app.services.deploy_target import DeployConfig, DeployResult, DeployTarget
 
 logger = logging.getLogger(__name__)
@@ -140,12 +141,15 @@ class LocalDeployTarget(DeployTarget):
         if config.source_type == "git_repo":
             return await self._build_from_git(config, build_logs)
         elif config.source_type == "docker_image":
-            # Pre-built image — use as-is
+            # Pre-built image — use the local copy, pulling it (with the stored
+            # registry login) only if the daemon doesn't have it.
             tag = config.source_url or config.image_tag
             if not tag:
                 raise ValueError("No image tag or source_url provided for docker_image source")
-            build_logs.append(f"Using pre-built image: {tag}")
-            return tag
+            return await asyncio.to_thread(
+                registry_auth.ensure_image, self.client, tag, config.registry_auth,
+                log=build_logs.append,
+            )
         elif config.source_type == "docker_registry":
             return await self._pull_from_registry(config, build_logs)
         elif config.source_type == "upload":
@@ -195,10 +199,9 @@ class LocalDeployTarget(DeployTarget):
         if not image_ref:
             raise ValueError("No source_url provided for docker_registry source")
 
-        build_logs.append(f"Pulling {image_ref}...")
-        self.client.images.pull(image_ref)
-        build_logs.append(f"Pull complete: {image_ref}")
-        return image_ref
+        return await asyncio.to_thread(
+            registry_auth.pull_image, self.client, image_ref, config.registry_auth, build_logs.append
+        )
 
     async def _build_from_upload(self, config: DeployConfig, build_logs: list[str]) -> str:
         """Build from uploaded source archive (tarball/zip stored in MinIO)."""

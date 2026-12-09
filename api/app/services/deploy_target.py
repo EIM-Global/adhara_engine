@@ -23,6 +23,8 @@ class DeployConfig:
     build_env: dict | None = None
     health_check_path: str = "/api/health"
     custom_domains: list[str] | None = None
+    # docker-py auth_config for pulling a private image (never logged)
+    registry_auth: dict | None = None
 
 
 @dataclass

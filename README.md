@@ -613,7 +613,13 @@ adhara-engine site push acme/tools/hello ./hello             # ship a new versio
 adhara-engine site rollback acme/tools/hello                 # back to the previous image
 adhara-engine site exec acme/tools/hello -- env              # inspect the live container
 adhara-engine run acme/tools -d ./job -r python -- python main.py   # one-off program
+adhara-engine app up acme/tools tool-2 -i ghcr.io/acme/tool:1.4 -p 3000   # run a registry image
+echo "$TOKEN" | adhara-engine registry login ghcr.io -u acme-bot --password-stdin -w acme/tools
 ```
+
+Images from private registries (Docker Hub, GHCR, ECR, Artifact Registry, self-hosted)
+are pulled with logins stored per workspace or tenant (encrypted, never returned), and
+every deployment records the image digest so rollbacks are exact.
 
 API details (source uploads, `/apps/{slug}`, rollback, exec, jobs, `/resolve`, token
 scopes) are in [AGENT_GUIDE.md](AGENT_GUIDE.md#ai-native-workflows).

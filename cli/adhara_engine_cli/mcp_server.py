@@ -32,7 +32,9 @@ Typical flows:
 - Ship or change an app: deploy_app (files + runtime) creates-or-updates the site
   and waits for the build. To edit a running app, read_source, change the files,
   and deploy_app/push_source the full new file set.
-- Rebuild from git: deploy_site. Undo a bad release: rollback_site.
+- Run an existing container image (public or private registry): deploy_app with image;
+  private registries need a login (list_registry_logins / set_registry_login).
+- Rebuild from git, or re-pull an image's tag: deploy_site. Undo a bad release: rollback_site.
 - Debug: get_site (status, current deployment), get_logs, get_pipeline, exec_in_site.
 - Run a small program once: run_program (files or an image), returns output + exit code.
 
@@ -218,11 +220,12 @@ def build_server(base_url: str | None = None, token: str | None = None,
 
     # ── Changing things ─────────────────────────────────────────────────
 
-    @tool(idempotent=True, title="Deploy app from files")
+    @tool(idempotent=True, title="Deploy app from files or image")
     def deploy_app(
         workspace: str,
         slug: str,
-        files: list[dict],
+        files: list[dict] | None = None,
+        image: str | None = None,
         runtime: Runtime | None = None,
         start_command: str | None = None,
         container_port: int = 8080,
@@ -231,27 +234,60 @@ def build_server(base_url: str | None = None, token: str | None = None,
         wait: bool = True,
         timeout_seconds: int = 600,
     ) -> dict:
-        """Create or update the app WORKSPACE/SLUG from files and deploy it.
+        """Create or update the app WORKSPACE/SLUG and deploy it, from files OR a registry image.
 
         files: [{"path": "app.py", "content": "..."}] (add "encoding": "base64" for binary,
         "executable": true for scripts). Send the complete file set: it replaces the previous
         source. Include a Dockerfile, or set runtime (python|node|static|shell) and optionally
         start_command. The program must listen on $PORT (= container_port).
+
+        image: e.g. "ghcr.io/org/tool:1.4" or "nginx:1.27". Pulled on every deploy (so :latest
+        picks up new pushes) and recorded by digest so rollbacks are exact. Set container_port
+        to the port the image listens on. Private registries need a stored login
+        (list_registry_logins / set_registry_login).
+
+        Deploy another instance of a tool by using the same files/image under a new slug.
         Returns the pipeline result (and URL) when wait is true.
         """
+        if bool(files) == bool(image):
+            raise ValueError("Give exactly one of files or image")
         ws = agent_ops.workspace_ref(client, workspace)
-        res = client.upsert_app(ws["id"], slug, files, runtime=runtime, start_command=start_command,
-                                container_port=container_port, health_check_path=health_check_path,
-                                env=env)
-        out = {k: res.get(k) for k in ("site_id", "slug", "created", "dockerfile_generated",
-                                       "pipeline_run_id", "hostname", "host_port")}
-        out["upload_id"] = res["upload"]["id"]
+        res = client.upsert_app(ws["id"], slug, files, image=image, runtime=runtime,
+                                start_command=start_command, container_port=container_port,
+                                health_check_path=health_check_path, env=env)
+        out = {k: res.get(k) for k in ("site_id", "slug", "created", "source_type", "image",
+                                       "dockerfile_generated", "pipeline_run_id", "hostname", "host_port")}
+        if res.get("upload"):
+            out["upload_id"] = res["upload"]["id"]
         if wait and res.get("pipeline_run_id"):
             tenant = res["hostname"].split(".")[2]
             out["pipeline"] = wait_summary(res["pipeline_run_id"], min(timeout_seconds, 1800),
                                            f"{tenant}/{ws['slug']}/{slug}")
             out["host_port"] = client.get_site(res["site_id"]).get("host_port")
         return out
+
+    @tool(read=True, title="List registry logins")
+    def list_registry_logins(workspace: str) -> list[dict]:
+        """Container registries the engine can pull private images from for this workspace
+        (its own logins plus tenant-wide ones). Passwords are never returned."""
+        ws = agent_ops.workspace_ref(client, workspace)
+        return client.list_registry_credentials(workspace_id=str(ws["id"]))
+
+    @tool(idempotent=True, title="Store registry login")
+    def set_registry_login(workspace: str, registry: str, username: str, password: str,
+                           verify: bool = True) -> dict:
+        """Store a login for a private registry (docker.io, ghcr.io, ECR, Artifact Registry,
+        self-hosted) for this workspace, after testing it. Only use credentials the user gave
+        you for this purpose; prefer a read-only pull token. Never echo the password back."""
+        ws = agent_ops.workspace_ref(client, workspace)
+        return client.set_registry_credential(registry, username, password, verify=verify,
+                                              workspace_id=str(ws["id"]))
+
+    @tool(destructive=True, idempotent=True, title="Remove registry login")
+    def remove_registry_login(workspace: str, registry: str) -> dict:
+        """Delete this workspace's stored login for a registry (tenant-wide logins are untouched)."""
+        ws = agent_ops.workspace_ref(client, workspace)
+        return client.delete_registry_credential(registry, workspace_id=str(ws["id"]))
 
     @tool(title="Push source to existing site")
     def push_source(site: str, files: list[dict], runtime: Runtime | None = None,
@@ -349,7 +385,8 @@ def build_server(base_url: str | None = None, token: str | None = None,
         """Run a program once in an isolated, resource-limited container; return its output.
 
         Give files (+ runtime, e.g. python, and command such as ["python", "main.py"]) or an
-        image (e.g. "alpine:3.20") with a command. network=false cuts all network access.
+        image (e.g. "alpine:3.20", or a private one with a stored registry login) with a command.
+        network=false cuts all network access.
         Returns status (succeeded/failed/timed_out), exit_code and logs (stdout+stderr).
         """
         if bool(files) == bool(image):

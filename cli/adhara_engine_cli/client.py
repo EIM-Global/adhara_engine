@@ -228,7 +228,8 @@ class EngineClient:
         params = {k: v for k, v in {"upload_id": upload_id, "path": path}.items() if v}
         return self._request("GET", f"/api/v1/sites/{site_id}/source/files", params=params)
 
-    def upsert_app(self, workspace_id: str, slug: str, files: list[dict], **kwargs) -> dict:
+    def upsert_app(self, workspace_id: str, slug: str, files: list[dict] | None, **kwargs) -> dict:
+        """Create-or-update + deploy from files, or from an image (image="repo:tag", files=None)."""
         body = {"files": files, **{k: v for k, v in kwargs.items() if v is not None}}
         return self._request("PUT", f"/api/v1/workspaces/{workspace_id}/apps/{slug}",
                              json=body, timeout=120.0)
@@ -254,6 +255,30 @@ class EngineClient:
 
     def list_all_sites(self) -> list:
         return self._request("GET", "/api/v1/sites")
+
+    # ── Registry logins (private image pulls) ───────────────────────────
+
+    @staticmethod
+    def _cred_base(workspace_id: str | None, tenant_id: str | None) -> str:
+        if bool(workspace_id) == bool(tenant_id):
+            raise ValueError("Give exactly one of a workspace or a tenant")
+        return (f"/api/v1/workspaces/{workspace_id}/registry-credentials" if workspace_id
+                else f"/api/v1/tenants/{tenant_id}/registry-credentials")
+
+    def list_registry_credentials(self, *, workspace_id: str | None = None,
+                                  tenant_id: str | None = None) -> list:
+        return self._request("GET", self._cred_base(workspace_id, tenant_id))
+
+    def set_registry_credential(self, registry: str, username: str, password: str, *,
+                                workspace_id: str | None = None, tenant_id: str | None = None,
+                                verify: bool = True) -> dict:
+        return self._request("PUT", self._cred_base(workspace_id, tenant_id), json={
+            "registry": registry, "username": username, "password": password, "verify": verify,
+        }, timeout=60.0)
+
+    def delete_registry_credential(self, registry: str, *, workspace_id: str | None = None,
+                                   tenant_id: str | None = None) -> dict:
+        return self._request("DELETE", f"{self._cred_base(workspace_id, tenant_id)}/{registry}")
 
     # ── Jobs (run-once programs) ────────────────────────────────────────
 

@@ -863,7 +863,7 @@ def registry_push_info():
 
 from adhara_engine_cli.commands_ai import register as _register_ai  # noqa: E402
 
-_wait_pipeline = _register_ai(app, site_app, pipeline_app, get_client, _handle)
+_wait_pipeline = _register_ai(app, site_app, pipeline_app, registry_app, get_client, _handle)
 
 
 if __name__ == "__main__":
