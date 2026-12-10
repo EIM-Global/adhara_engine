@@ -198,9 +198,39 @@ That's it. The engine is running at **http://engine.localhost**.
 
 ### DigitalOcean Setup
 
-#### Automated (recommended)
+#### Automated from your machine (recommended)
 
-SSH into a fresh Ubuntu droplet as root and run:
+An interactive wizard, like the AWS and GCP ones: it creates the Droplet and everything around it from your laptop, installs Docker, configures auth, and starts the engine:
+
+```bash
+doctl auth init                      # once, with a token from cloud.digitalocean.com/account/api/tokens
+bash scripts/deploy_digitalocean.sh
+```
+
+**Prerequisites:** [`doctl`](https://docs.digitalocean.com/reference/doctl/how-to/install/) (authenticated) and an OpenSSH client (`ssh`, `scp`, `ssh-keygen`). With several accounts, choose one with `DIGITALOCEAN_CONTEXT=<context>`.
+
+The wizard asks for region, Droplet size (`s-4vcpu-8gb` / `s-8vcpu-16gb` / `g-4vcpu-16gb` / `s-2vcpu-4gb`), backups, SSH key, auth mode, optional services, domain, and branch, then creates:
+
+| Resource | Details |
+|----------|---------|
+| Tag `adhara-deployment:<name>` | Identifies the deployment; the firewall applies to it |
+| Cloud firewall `<name>-fw` | 80 and 443 open to the world (IPv4 and IPv6); 22 only from your detected public IP |
+| SSH key `<name>-key` | ed25519, generated to `~/.ssh/<name>-key` and added to your account (or use one already there) |
+| Droplet | Ubuntu 24.04 LTS, monitoring agent, IPv6, optional weekly backups. First boot creates a sudo user `deploy` and disables root SSH login |
+| Reserved IP | Stable public IP, free while assigned |
+| DNS A records `<domain>` and `*.<domain>` | Only if you enter a domain whose zone is managed in DigitalOcean (Networking → Domains) |
+
+Re-running the wizard with the same name reuses what already exists, so it is safe to run again after a failed step. Tear it all down (double confirmation required):
+
+```bash
+bash scripts/destroy_digitalocean.sh --name adhara-engine
+```
+
+> **Repo access:** with the default SSH clone URL, the wizard generates a key on the Droplet and pauses until you add it as a read-only **Deploy key** on GitHub. Use an HTTPS URL for a public fork to skip this.
+
+#### On an existing Droplet
+
+SSH into a fresh Ubuntu Droplet as root and run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/EIM-Global/adhara_engine/main/scripts/deploy_ubuntu.sh -o deploy.sh
@@ -586,7 +616,7 @@ container, and run one-off programs in a sandboxed container.
 ### One-command account setup
 
 After the engine is installed (`make init`, `scripts/deploy_aws.sh`,
-`scripts/deploy_gcp.sh` or `scripts/deploy_ubuntu.sh`), finish setup either in the
+`scripts/deploy_gcp.sh`, `scripts/deploy_digitalocean.sh` or `scripts/deploy_ubuntu.sh`), finish setup either in the
 browser or from a terminal.
 
 **In the browser:** sign in to the dashboard with the admin token the install printed
@@ -1176,6 +1206,7 @@ and the step-by-step seller checklist are in
 | [Engine Integration](docs/ENGINE_INTEGRATION_GUIDE.md) | How to Dockerize apps for the engine |
 | [GCP Deployment](docs/GCP_DEPLOYMENT.md) | Cloud deployment to Google Cloud |
 | [AWS Deployment](#aws-ec2-setup) | `scripts/deploy_aws.sh` wizard for EC2 |
+| [DigitalOcean Deployment](#digitalocean-setup) | `scripts/deploy_digitalocean.sh` wizard for Droplets |
 | [Architecture](docs/ARCHITECTURE.md) | System design, data model, pipeline, RBAC |
 | [Security Hardening](scripts/adhara-secure.sh) | UFW, HTTPS, port lockdown script |
 

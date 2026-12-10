@@ -15,6 +15,7 @@ Three stages. Skip any that are already done — check first with
 | Laptop / dev box | `make init` (core, token auth) — engine at `http://localhost` |
 | AWS EC2 | `bash scripts/deploy_aws.sh` |
 | GCP Compute Engine | `bash scripts/deploy_gcp.sh` |
+| DigitalOcean Droplet | `bash scripts/deploy_digitalocean.sh` |
 | An existing Ubuntu server (run on the server) | `bash scripts/deploy_ubuntu.sh` |
 
 The cloud scripts are interactive and create billable resources: **the user runs
